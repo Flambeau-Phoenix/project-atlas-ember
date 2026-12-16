@@ -1,4 +1,20 @@
-# Ember Workspace
+<p align="center">
+  <img src="public/ember.svg" alt="Ember Workspace logo" width="112">
+</p>
+
+<h1 align="center">Ember Workspace</h1>
+
+<p align="center">
+  <img alt="Node.js 22.23.4+" src="https://img.shields.io/badge/node-%3E%3D22.23.4-blue.svg">
+  <img alt="Astro 7" src="https://img.shields.io/badge/astro-7-blue.svg">
+  <img alt="Electron 45" src="https://img.shields.io/badge/electron-45-brightgreen.svg">
+  <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%E2%80%A2%20macOS%20%E2%80%A2%20Linux-blue.svg">
+</p>
+
+<p align="center">
+  <img src="Node-Chart.png" width="760" alt="Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it."><br>
+  <em>Architecture: map service boundaries, data flows, and the artifacts behind them.</em>
+</p>
 
 A local-first project workbench for Markdown artifacts, architecture, files, agents, and Git. The desktop app runs **Electron → Astro + React islands → a Node service bound to `127.0.0.1` → ordinary workspace files**. Use the same Astro workbench in a regular browser without Electron. Neither local mode requires a database or a network connection after installation.
 
@@ -50,9 +66,19 @@ Run one service per workspace. Stop the browser server before using the same wor
 
 Office previews are read-only and bounded: Excel shows the first worksheet, PDFs index the first eight pages of embedded text, and previews do not execute macros, recalculate formulas, or OCR scanned PDFs. Originals retain formatting and can be edited in the native Office application. MDX files are read as Markdown; embedded executable components are not run.
 
+<p align="center">
+  <img src="Artifacts.png" width="820" alt="New Artifact dialog with the type picker open, showing artifact kinds such as Folder, Markdown note, Design doc, Specification, Office document, Plan, Decision, Handoff, and Context record."><br>
+  <em>New Artifact: 11 artifact kinds, from notes and specs to plans, decisions, and handoffs.</em>
+</p>
+
 ## Agent bridge
 
 Start the desktop app or Astro loopback service first. The service writes `.ember/agent.json` in the chosen workspace with its current URL and a local bearer token. The CLI picks it up automatically from `$HOME\EmberWorkspace`, the active workspace directory, or `EMBER_WORKSPACE`. **Do not commit or share the descriptor**. It is refreshed when the service restarts or opens another folder.
+
+<p align="center">
+  <img src="agent_onboard.png" width="380" alt="Ember Control Panel, Workspace Settings and Tools, Onboarding and API tab: a copyable Agent Onboarding Prompt above the Loopback API reference."><br>
+  <em>Workspace settings → Onboarding &amp; API: copy an onboarding prompt for your agent, or browse the loopback API.</em>
+</p>
 
 ```powershell
 $cli = '.\packages\core-schema-and-agent-bridge\cli.mjs'
@@ -85,6 +111,11 @@ node $cli link atlas-platform --repo E:\path\to\repo --harness cursor
 `ember link` writes a marked block into that repo's `AGENTS.md`. `--harness cursor` also writes `.cursor/mcp.json` and a session-start hook that prints the brief. `--harness claude` writes `.mcp.json` and a Claude Code session hook. Codex and `generic` get the `AGENTS.md` block only. The block never contains the bearer token.
 
 Any MCP client can launch `node packages/core-schema-and-agent-bridge/mcp.mjs --workspace <dir> --project <id>`. The first tool to call is `brief`. `record` is for a verified win, a hard decision, a commitment to a plan, or the end of a substantial session.
+
+<p align="center">
+  <img src="Context-Bridge.png" width="760" alt="Agent and Git, Context Bridge tab: scoped context controls on the left, the Context output panel on the right, and Workspace activity below."><br>
+  <em>Context Bridge: choose a scope, generate a Markdown bundle for your agent, and review workspace activity.</em>
+</p>
 
 ## Configure Git & Forgejo
 
