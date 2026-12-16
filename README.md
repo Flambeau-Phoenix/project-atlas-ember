@@ -11,11 +11,9 @@
   <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%E2%80%A2%20macOS%20%E2%80%A2%20Linux-blue.svg">
 </p>
 
-<p align="center">
+
 ![Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it.](Node-Chart.png)
 
-  <em>Architecture: map service boundaries, data flows, and the artifacts behind them.</em>
-</p>
 
 A local-first project workbench for Markdown artifacts, architecture, files, agents, and Git. The desktop app runs **Electron → Astro + React islands → a Node service bound to `127.0.0.1` → ordinary workspace files**. Use the same Astro workbench in a regular browser without Electron. Neither local mode requires a database or a network connection after installation.
 
