@@ -41,6 +41,13 @@ The v1 block library is a starting set. For example, a goal card can combine a h
 
 </details>
 
+
+## An integrated BYOK Agent to help organize your project worksapce, create design, architecture, and roadmaps for your projects. A widget creator lets you or your agent design the perfectly shaped progress pages. 
+
+
+![BigLLMchat.png]( Native Agent )
+![copilotAgent.png]( smaller agent chat )
+
 ## Quick start
 
 From a checkout of this repo on Windows, with **Node.js 22.23.4 or newer**, npm, and [Git for Windows](https://git-scm.com/download/win):
