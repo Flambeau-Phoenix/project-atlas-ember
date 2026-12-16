@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/ember.svg" alt="Ember Workspace logo" width="160">
+  <img src="public/ember.svg" alt="Ember Workspace logo" width="200">
 </p>
 
 <h1 align="center">Ember Workspace</h1>
