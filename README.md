@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/ember.svg" alt="Ember Workspace logo" width="200">
+  <img src="public/ember.svg" alt="Ember Workspace logo" width="150">
 </p>
 
 <h1 align="center">Ember Workspace</h1>
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="Node-Chart.png" width="760" alt="Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it."><br>
+  <img src="Node-Chart.png" width="800" alt="Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it."><br>
   <em>Architecture: map service boundaries, data flows, and the artifacts behind them.</em>
 </p>
 
