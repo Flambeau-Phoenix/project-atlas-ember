@@ -12,7 +12,8 @@
 </p>
 
 <p align="center">
-  <img src="Node-Chart.png" width="800" alt="Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it."><br>
+![Ember Workspace Architecture view: a node graph running from Brainstorm to Blueprint to Build, with the Node Inspector and Graph inventory beside it.](Node-Chart.png)
+
   <em>Architecture: map service boundaries, data flows, and the artifacts behind them.</em>
 </p>
 
@@ -66,19 +67,17 @@ Run one service per workspace. Stop the browser server before using the same wor
 
 Office previews are read-only and bounded: Excel shows the first worksheet, PDFs index the first eight pages of embedded text, and previews do not execute macros, recalculate formulas, or OCR scanned PDFs. Originals retain formatting and can be edited in the native Office application. MDX files are read as Markdown; embedded executable components are not run.
 
-<p align="center">
-  <img src="Artifacts.png" width="820" alt="New Artifact dialog with the type picker open, showing artifact kinds such as Folder, Markdown note, Design doc, Specification, Office document, Plan, Decision, Handoff, and Context record."><br>
-  <em>New Artifact: 11 artifact kinds, from notes and specs to plans, decisions, and handoffs.</em>
-</p>
+
+![New Artifact dialog with the type picker open, showing artifact kinds such as Folder, Markdown note, Design doc, Specification, Office document, Plan, Decision, Handoff, and Context record.](Artifacts.png)
+
 
 ## Agent bridge
 
 Start the desktop app or Astro loopback service first. The service writes `.ember/agent.json` in the chosen workspace with its current URL and a local bearer token. The CLI picks it up automatically from `$HOME\EmberWorkspace`, the active workspace directory, or `EMBER_WORKSPACE`. **Do not commit or share the descriptor**. It is refreshed when the service restarts or opens another folder.
 
-<p align="center">
-  <img src="agent_onboard.png" width="380" alt="Ember Control Panel, Workspace Settings and Tools, Onboarding and API tab: a copyable Agent Onboarding Prompt above the Loopback API reference."><br>
-  <em>Workspace settings → Onboarding &amp; API: copy an onboarding prompt for your agent, or browse the loopback API.</em>
-</p>
+
+![Ember Control Panel, Workspace Settings and Tools, Onboarding and API tab: a copyable Agent Onboarding Prompt above the Loopback API reference.](agent_onboard.png)
+
 
 ```powershell
 $cli = '.\packages\core-schema-and-agent-bridge\cli.mjs'
@@ -112,12 +111,9 @@ node $cli link atlas-platform --repo E:\path\to\repo --harness cursor
 
 Any MCP client can launch `node packages/core-schema-and-agent-bridge/mcp.mjs --workspace <dir> --project <id>`. The first tool to call is `brief`. `record` is for a verified win, a hard decision, a commitment to a plan, or the end of a substantial session.
 
-<p align="center">
-  <img src="Context-Bridge.png" width="760" alt="Agent and Git, Context Bridge tab: scoped context controls on the left, the Context output panel on the right, and Workspace activity below."><br>
-  <em>Context Bridge: choose a scope, generate a Markdown bundle for your agent, and review workspace activity.</em>
-</p>
+![Agent and Git, Context Bridge tab: scoped context controls on the left, the Context output panel on the right, and Workspace activity below.](Context-Bridge.png)
 
-## Configure Git & Forgejo
+ Git & Forgejo
 
 Ember uses standard **Git** (`git` on `PATH`, or a custom executable via `EMBER_GIT_BINARY` / Electron picker) with the standard `origin` remote and integrates directly with your self-hosted **Forgejo** server (`http://192.168.1.230:8105` by default).
 
