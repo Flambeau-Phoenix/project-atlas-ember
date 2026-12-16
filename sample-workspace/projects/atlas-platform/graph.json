@@ -1,0 +1,125 @@
+{
+  "projectId": "atlas-platform",
+  "revision": 3,
+  "updatedAt": "2026-05-14T10:24:00.000Z",
+  "nodes": [
+    {
+      "id": "client",
+      "title": "Client",
+      "kind": "client",
+      "subtitle": "Web & CLI",
+      "x": 14,
+      "y": 30,
+      "labels": [
+        "entrypoint"
+      ],
+      "links": [
+        "getting-started"
+      ]
+    },
+    {
+      "id": "api-gateway",
+      "title": "API Gateway",
+      "kind": "service",
+      "subtitle": "Request routing",
+      "x": 49,
+      "y": 30,
+      "labels": [
+        "http",
+        "platform"
+      ],
+      "links": [
+        "system-architecture#architecture",
+        "api-design"
+      ]
+    },
+    {
+      "id": "job-queue",
+      "title": "Job Queue",
+      "kind": "queue",
+      "subtitle": "Redis / Streams",
+      "x": 84,
+      "y": 30,
+      "labels": [
+        "async",
+        "redis"
+      ],
+      "links": [
+        "system-architecture#trade-offs"
+      ]
+    },
+    {
+      "id": "postgres",
+      "title": "PostgreSQL",
+      "kind": "storage",
+      "subtitle": "State & metadata",
+      "x": 49,
+      "y": 77,
+      "labels": [
+        "database"
+      ],
+      "links": [
+        "capacity-plan"
+      ]
+    },
+    {
+      "id": "worker-pool",
+      "title": "Worker Pool",
+      "kind": "worker",
+      "subtitle": "Background jobs",
+      "x": 84,
+      "y": 77,
+      "labels": [
+        "runtime",
+        "async"
+      ],
+      "links": [
+        "job-runner"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "https-ingress",
+      "source": "client",
+      "target": "api-gateway",
+      "label": "HTTPS",
+      "labels": [
+        "transport"
+      ],
+      "links": [
+        "api-design"
+      ]
+    },
+    {
+      "id": "enqueue",
+      "source": "api-gateway",
+      "target": "job-queue",
+      "label": "enqueue",
+      "labels": [
+        "dataflow"
+      ],
+      "links": []
+    },
+    {
+      "id": "persist",
+      "source": "api-gateway",
+      "target": "postgres",
+      "label": "read / write",
+      "labels": [
+        "storage"
+      ],
+      "links": []
+    },
+    {
+      "id": "consume",
+      "source": "job-queue",
+      "target": "worker-pool",
+      "label": "consume",
+      "labels": [
+        "dataflow"
+      ],
+      "links": []
+    }
+  ]
+}

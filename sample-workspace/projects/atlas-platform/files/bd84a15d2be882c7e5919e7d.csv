@@ -1,0 +1,5 @@
+Service,Baseline,Peak target,Unit
+API Gateway,120,350,requests/s
+Worker pool,6,18,replicas
+Job queue,1200,10000,pending jobs
+PostgreSQL,32,96,connections

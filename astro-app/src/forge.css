@@ -1,0 +1,379 @@
+@import './ui/forge/theme/tokens.css';
+@import './ui/forge/theme/forge-components.css';
+
+/* Ember Forge Production Workbench Overrides
+   Strictly scoped to [data-ember-forge] and [data-ember-forge-portal].
+   NEVER overrides :root or body so the excluded MUI X agent space
+   (.agent-overlay, .chat-launcher, .ember-muix-zone) stays untouched. */
+
+.ember-root {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #070809;
+}
+
+.ember-app[data-ember-forge] {
+  --base: var(--forge-void);
+  --surface: var(--forge-obsidian);
+  --panel: var(--forge-carbon);
+  --raised: var(--forge-graphite);
+  --border: var(--forge-steel);
+  --hairline: #1a1c20;
+  --ink: var(--forge-text);
+  --text: var(--forge-text-secondary);
+  --muted: var(--forge-muted);
+  --faint: var(--forge-dim);
+  --accent: var(--forge-orange-hover);
+  --orange: var(--forge-orange);
+  --green: var(--forge-success);
+  --mono: var(--forge-font-code);
+  --ui: var(--forge-font-ui);
+  flex: 1;
+  min-height: 0;
+  background: var(--forge-void);
+  color: var(--forge-text);
+  font-family: var(--forge-font-ui);
+}
+
+/* Header, rails, tabs, status bar */
+[data-ember-forge] .app-header {
+  background: rgba(7, 8, 9, 0.94);
+  border-bottom: 1px solid var(--forge-steel);
+  padding: 0 12px 0 14px;
+  gap: 8px;
+}
+
+[data-ember-forge] .brand {
+  width: auto;
+  min-width: 0;
+  padding: 0 6px 0 0;
+}
+
+[data-ember-forge] .explorer {
+  background: var(--forge-carbon);
+  border-right: 1px solid var(--forge-steel);
+}
+
+[data-ember-forge] .right-dock {
+  background: var(--forge-carbon);
+  border-left: 1px solid var(--forge-steel);
+}
+
+[data-ember-forge] .dock-left .right-dock {
+  border-left: none;
+  border-right: 1px solid var(--forge-steel);
+}
+
+[data-ember-forge] .work-main {
+  background: var(--forge-obsidian);
+}
+
+[data-ember-forge] .tab-strip {
+  background: var(--forge-carbon);
+  border-bottom: 1px solid var(--forge-steel);
+}
+
+[data-ember-forge] .doc-tab {
+  background: transparent;
+  border-right: 1px solid var(--forge-steel);
+  color: var(--forge-muted);
+}
+
+[data-ember-forge] .doc-tab:hover {
+  background: var(--forge-graphite);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .doc-tab.active {
+  background: var(--forge-obsidian);
+  color: var(--forge-text);
+  box-shadow: inset 0 2px 0 var(--forge-orange);
+}
+
+[data-ember-forge] .document-toolbar {
+  background: var(--forge-obsidian);
+  border-bottom: 1px solid var(--forge-steel);
+}
+
+[data-ember-forge] .status-bar {
+  background: var(--forge-carbon);
+  border-top: 1px solid var(--forge-steel);
+  color: var(--forge-muted);
+}
+
+/* Inputs, panels, popovers */
+[data-ember-forge] input:not([type='checkbox']),
+[data-ember-forge] textarea,
+[data-ember-forge-portal] input:not([type='checkbox']),
+[data-ember-forge-portal] textarea {
+  background: var(--forge-obsidian);
+  border: 1px solid var(--forge-border);
+  color: var(--forge-text);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] input:not([type='checkbox']):focus,
+[data-ember-forge] textarea:focus,
+[data-ember-forge-portal] input:not([type='checkbox']):focus,
+[data-ember-forge-portal] textarea:focus {
+  border-color: var(--forge-orange);
+}
+
+[data-ember-forge] .panel,
+[data-ember-forge-portal] .panel {
+  background: var(--forge-carbon);
+  border: 1px solid var(--forge-steel);
+  border-radius: var(--forge-radius-lg);
+  box-shadow: var(--forge-shadow-panel);
+}
+
+[data-ember-forge] .panel > header {
+  border-bottom: 1px solid var(--forge-steel);
+  background: var(--forge-obsidian);
+  border-radius: var(--forge-radius-lg) var(--forge-radius-lg) 0 0;
+}
+
+[data-ember-forge] .popover,
+[data-ember-forge-portal] .popover {
+  background: var(--forge-graphite);
+  border: 1px solid var(--forge-border);
+  border-radius: var(--forge-radius-lg);
+  box-shadow: var(--forge-shadow-overlay);
+}
+
+[data-ember-forge] .global-search {
+  background: var(--forge-carbon);
+  border: 1px solid var(--forge-border);
+  border-radius: var(--forge-radius-pill);
+  color: var(--forge-muted);
+  height: 32px;
+  padding: 0 10px 0 12px;
+}
+
+[data-ember-forge] .global-search:hover {
+  border-color: var(--forge-orange);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .local-chip {
+  background: var(--forge-orange-soft);
+  border-color: rgba(255, 112, 41, 0.36);
+  color: var(--forge-orange-hover);
+  border-radius: var(--forge-radius-pill);
+}
+
+/* Explorer */
+[data-ember-forge] .project-picker {
+  background: var(--forge-obsidian);
+  border: 1px solid var(--forge-border);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] .project-picker:hover {
+  border-color: var(--forge-orange);
+  background: var(--forge-graphite);
+}
+
+[data-ember-forge] .project-glyph {
+  background: var(--forge-orange-soft);
+  border-color: rgba(255, 112, 41, 0.4);
+  color: var(--forge-orange-hover);
+}
+
+[data-ember-forge] .tree-filter {
+  background: var(--forge-obsidian);
+  border: 1px solid var(--forge-border);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] .tree-item:hover {
+  background: var(--forge-graphite);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .tree-item.selected {
+  background: var(--forge-orange-soft);
+  border-color: rgba(255, 112, 41, 0.42);
+  color: var(--forge-orange-hover);
+}
+
+/* Editor & Preview */
+[data-ember-forge] .editor-pane {
+  background: var(--forge-void);
+}
+
+[data-ember-forge] .editor-pane header,
+[data-ember-forge] .editor-pane footer {
+  background: var(--forge-carbon);
+  border-color: var(--forge-steel);
+}
+
+[data-ember-forge] .editor-area textarea {
+  background: transparent;
+  border: 0;
+  color: var(--forge-text);
+  font-family: var(--forge-font-code);
+}
+
+[data-ember-forge] .preview-scroll,
+[data-ember-forge] .document-article,
+[data-ember-forge] .markdown-body {
+  background: var(--forge-obsidian);
+  color: var(--forge-text-secondary);
+}
+
+[data-ember-forge] .doc-hero h1,
+[data-ember-forge] .page-heading h1 {
+  font-family: var(--forge-font-display);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .markdown-body h1,
+[data-ember-forge] .markdown-body h2,
+[data-ember-forge] .markdown-body h3 {
+  font-family: var(--forge-font-display);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .markdown-body pre,
+[data-ember-forge] .command-block,
+[data-ember-forge-portal] .command-block {
+  background: var(--forge-void);
+  border: 1px solid var(--forge-steel);
+  border-radius: var(--forge-radius-md);
+  color: var(--forge-text-secondary);
+}
+
+[data-ember-forge] .markdown-body code {
+  background: var(--forge-raised);
+  color: var(--forge-orange-hover);
+}
+
+[data-ember-forge] .markdown-table,
+[data-ember-forge] .file-table {
+  border-color: var(--forge-steel);
+}
+
+[data-ember-forge] .markdown-table th,
+[data-ember-forge] .file-table th {
+  background: var(--forge-graphite);
+  color: var(--forge-text);
+}
+
+[data-ember-forge] .markdown-table td,
+[data-ember-forge] .file-table td {
+  background: var(--forge-carbon);
+  border-color: var(--forge-steel);
+}
+
+/* Architecture Graph */
+[data-ember-forge] .graph-frame {
+  border-color: var(--forge-border);
+  border-radius: var(--forge-radius-lg);
+  background: var(--forge-carbon);
+}
+
+[data-ember-forge] .graph-head,
+[data-ember-forge] .graph-foot {
+  background: var(--forge-obsidian);
+  border-color: var(--forge-steel);
+}
+
+[data-ember-forge] .graph-stage {
+  background-color: var(--forge-void);
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.09) 0.9px, transparent 1.1px),
+    radial-gradient(ellipse at 50% 25%, rgba(255, 112, 41, 0.08), transparent 60%);
+}
+
+[data-ember-forge] .graph-node {
+  background: var(--forge-carbon);
+  border-color: var(--forge-border);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] .graph-node.selected {
+  border-color: var(--forge-orange);
+  box-shadow: 0 0 0 1px rgba(255, 112, 41, 0.4), 0 8px 22px rgba(0, 0, 0, 0.65);
+}
+
+/* Legacy button fallbacks inside [data-ember-forge] */
+[data-ember-forge] .button.primary,
+[data-ember-forge-portal] .button.primary {
+  color: var(--forge-on-accent);
+  background: linear-gradient(180deg, #ff8949 0%, var(--forge-orange) 58%, var(--forge-orange-pressed) 100%);
+  border-color: #ff9c63;
+  box-shadow: var(--forge-shadow-molten);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] .button.secondary,
+[data-ember-forge-portal] .button.secondary {
+  background: var(--forge-graphite);
+  border-color: var(--forge-border);
+  color: var(--forge-text);
+  border-radius: var(--forge-radius-md);
+}
+
+[data-ember-forge] .button.secondary:not(:disabled):hover,
+[data-ember-forge-portal] .button.secondary:not(:disabled):hover {
+  background: var(--forge-raised);
+  border-color: var(--forge-control-border);
+}
+
+[data-ember-forge] .toast {
+  background: var(--forge-graphite);
+  border: 1px solid rgba(255, 112, 41, 0.45);
+  border-radius: var(--forge-radius-lg);
+  color: var(--forge-text);
+  box-shadow: var(--forge-shadow-overlay);
+}
+
+[data-ember-forge] .doc-code-wrap {
+  position: relative;
+}
+
+[data-ember-forge] .doc-code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+}
+
+[data-ember-forge] .home-canvas-forge {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse 68% 36% at 50% -10%, rgba(255, 112, 41, 0.08), transparent 65%),
+    var(--forge-void);
+}
+
+/* ── Excluded MUI X AI Agent Isolation Boundary ────────────────────────── */
+.ember-muix-zone,
+.agent-overlay,
+.chat-launcher {
+  --base: #0d1015;
+  --surface: #11151c;
+  --panel: #131822;
+  --raised: #171d27;
+  --border: #252c37;
+  --hairline: #202630;
+  --ink: #ebedf1;
+  --text: #c5cad4;
+  --muted: #8892a3;
+  --faint: #697486;
+  --orange: #ff6a1a;
+  --accent: #ff782c;
+  --ui: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--ui);
+}
+
+.ember-muix-zone {
+  background: #0d1015;
+  color: #ebedf1;
+}

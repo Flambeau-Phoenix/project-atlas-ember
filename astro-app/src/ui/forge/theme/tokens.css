@@ -1,0 +1,146 @@
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Ember Forge v1.0 — Scoped Design Tokens
+   Strictly scoped to [data-ember-forge] and [data-ember-forge-portal] so the
+   independent MUI X agent interface (.agent-overlay / .chat-launcher) stays
+   completely isolated. Pure CSS — works identically in Next.js, Astro, and Electron. */
+
+:where([data-ember-forge], [data-ember-forge-portal]) {
+  color-scheme: dark;
+
+  /* Near-black neutral surface ladder (no blue-gray dominance) */
+  --forge-void: #070809;
+  --forge-obsidian: #0b0c0e;
+  --forge-carbon: #101114;
+  --forge-graphite: #17191d;
+  --forge-raised: #1e2024;
+  --forge-steel: #25282d;
+  --forge-border: #3f4248;
+  --forge-control-border: #686a70;
+
+  /* Molten orange & copper accents */
+  --forge-orange: #ff7029;
+  --forge-orange-hover: #ff965a;
+  --forge-orange-pressed: #e85b1b;
+  --forge-orange-glow: rgba(255, 112, 41, 0.24);
+  --forge-orange-soft: #301c13;
+  --forge-orange-subtle: rgba(255, 112, 41, 0.1);
+  --forge-copper: #c88055;
+  --forge-core: #ffe4cf;
+
+  /* Warm ash text hierarchy */
+  --forge-text: #f5f3f0;
+  --forge-text-secondary: #d7d4cf;
+  --forge-muted: #a2a4aa;
+  --forge-dim: #85888e;
+  --forge-on-accent: #0b0c0e;
+
+  /* Semantic state palette */
+  --forge-success: #66d9a0;
+  --forge-success-soft: rgba(102, 217, 160, 0.14);
+  --forge-warning: #f1cb76;
+  --forge-warning-soft: rgba(241, 203, 118, 0.14);
+  --forge-danger: #ff8d8d;
+  --forge-danger-soft: rgba(255, 141, 141, 0.14);
+  --forge-info: #94bfff;
+  --forge-info-soft: rgba(148, 191, 255, 0.14);
+  --forge-focus: #ff965a;
+
+  /* Typography */
+  --forge-font-display: 'Space Grotesk Variable', 'Space Grotesk', 'Geist Variable', system-ui, sans-serif;
+  --forge-font-ui: 'Geist Variable', 'Geist', 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --forge-font-code: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+  --forge-text-xs: 12px;
+  --forge-text-sm: 13px;
+  --forge-text-base: 14px;
+  --forge-text-lg: 16px;
+  --forge-text-xl: 20px;
+
+  /* Spacing rhythm (4px base) */
+  --forge-space-1: 4px;
+  --forge-space-2: 8px;
+  --forge-space-3: 12px;
+  --forge-space-4: 16px;
+  --forge-space-5: 20px;
+  --forge-space-6: 24px;
+  --forge-space-8: 32px;
+
+  /* Radii */
+  --forge-radius-sm: 6px;
+  --forge-radius-md: 8px;
+  --forge-radius-lg: 12px;
+  --forge-radius-xl: 16px;
+  --forge-radius-pill: 999px;
+
+  /* Elevation */
+  --forge-shadow-panel: 0 8px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --forge-shadow-overlay: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --forge-shadow-molten: 0 8px 24px rgba(255, 112, 41, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+
+  /* Motion tokens */
+  --forge-duration-fast: 120ms;
+  --forge-duration-normal: 190ms;
+  --forge-duration-expand: 280ms;
+  --forge-duration-major: 360ms;
+  --forge-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --forge-focus-ring: 0 0 0 2px var(--forge-void), 0 0 0 4px var(--forge-focus);
+
+  /* Base surface */
+  font-family: var(--forge-font-ui);
+  font-size: var(--forge-text-sm);
+  line-height: 1.5;
+  color: var(--forge-text);
+  background-color: var(--forge-void);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) *,
+:where([data-ember-forge], [data-ember-forge-portal]) *::before,
+:where([data-ember-forge], [data-ember-forge-portal]) *::after {
+  box-sizing: border-box;
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) :where(button, a, input, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--forge-focus-ring);
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) ::selection {
+  background: rgba(255, 112, 41, 0.34);
+  color: var(--forge-text);
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) ::-webkit-scrollbar-thumb {
+  background: var(--forge-border);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) ::-webkit-scrollbar-thumb:hover {
+  background: var(--forge-control-border);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+:where([data-ember-forge], [data-ember-forge-portal]) ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-ember-forge], [data-ember-forge-portal]) {
+    --forge-duration-fast: 0ms;
+    --forge-duration-normal: 0ms;
+    --forge-duration-expand: 0ms;
+    --forge-duration-major: 0ms;
+  }
+}

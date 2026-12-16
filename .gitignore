@@ -1,0 +1,22 @@
+node_modules/
+.next/
+.astro/
+astro-app/.astro/
+astro-app/dist/
+.ember-preview/
+sample-workspace/.ember/
+release/
+*.tsbuildinfo
+.ember/
+.qa/
+
+# Environment secrets (keep .env.example tracked)
+.env
+.env.local
+.env.*
+!.env.example
+
+# Local private reference & scratch material
+Ember_Forge_Redesign_Packet/
+build-llamaforge-control-app (3).zip
+part2.md
