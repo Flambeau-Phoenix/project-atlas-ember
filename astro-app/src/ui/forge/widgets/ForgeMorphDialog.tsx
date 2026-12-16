@@ -33,6 +33,8 @@ export function ForgeMorphDialog({
   const { reduced } = useForgeEffects();
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -40,16 +42,22 @@ export function ForgeMorphDialog({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
-    requestAnimationFrame(() => panelRef.current?.focus());
+    const raf = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (panel && !panel.contains(document.activeElement)) {
+        panel.focus({ preventScroll: true });
+      }
+    });
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
-      prevFocusRef.current?.focus?.();
+      prevFocusRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return (
     <AnimatePresence>

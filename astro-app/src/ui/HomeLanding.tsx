@@ -72,24 +72,29 @@ type Props = {
 type EmbedTool = { name: string; tag: string; url: string; embeddable?: boolean };
 
 function buildEmbedTools(settings: WorkspaceSettings): EmbedTool[] {
-  let host = '192.168.1.230';
-  try {
-    host = new URL(settings.hubUrl || 'http://192.168.1.230:8100').hostname;
-  } catch {
-    /* fallback */
-  }
-  return [
-    { name: 'Mission Control Hub', tag: 'Control', url: settings.hubUrl || `http://${host}:8100/`, embeddable: true },
-    { name: 'SearXNG', tag: 'Search', url: `http://${host}:8122/`, embeddable: true },
-    { name: 'Crawl4AI', tag: 'Crawler', url: `http://${host}:11235/`, embeddable: true },
-    { name: 'Mira Reviewer', tag: 'PR AI', url: `http://${host}:8106/`, embeddable: true },
-    { name: 'IT-Tools', tag: 'Utils', url: `http://${host}:8101/`, embeddable: true },
-    { name: 'CyberChef', tag: 'Data', url: `http://${host}:8102/`, embeddable: true },
-    { name: 'Hoppscotch', tag: 'API', url: `http://${host}:8103/`, embeddable: true },
-    { name: 'Excalidraw', tag: 'Canvas', url: 'https://webgameuniverse.com/games/apps/excalidraw/', embeddable: true },
-    { name: 'Mermaid Live', tag: 'Diagrams', url: 'https://webgameuniverse.com/games/apps/mermaid/edit/', embeddable: true },
-    { name: 'drawDB', tag: 'ERD', url: 'https://webgameuniverse.com/games/apps/drawdb/editor/', embeddable: true },
+  const publicTools: EmbedTool[] = [
+    { name: 'Excalidraw', tag: 'Canvas', url: 'https://excalidraw.com/', embeddable: true },
+    { name: 'Mermaid Live', tag: 'Diagrams', url: 'https://mermaid.live/', embeddable: true },
+    { name: 'drawDB', tag: 'ERD', url: 'https://www.drawdb.app/editor', embeddable: true },
   ];
+  const rawHub = (settings.hubUrl || '').trim();
+  if (!rawHub) return publicTools;
+  try {
+    const host = new URL(rawHub).hostname;
+    if (!host) return publicTools;
+    return [
+      { name: 'Mission Control Hub', tag: 'Control', url: rawHub, embeddable: true },
+      { name: 'SearXNG', tag: 'Search', url: `http://${host}:8122/`, embeddable: true },
+      { name: 'Crawl4AI', tag: 'Crawler', url: `http://${host}:11235/`, embeddable: true },
+      { name: 'Mira Reviewer', tag: 'PR AI', url: `http://${host}:8106/`, embeddable: true },
+      { name: 'IT-Tools', tag: 'Utils', url: `http://${host}:8101/`, embeddable: true },
+      { name: 'CyberChef', tag: 'Data', url: `http://${host}:8102/`, embeddable: true },
+      { name: 'Hoppscotch', tag: 'API', url: `http://${host}:8103/`, embeddable: true },
+      ...publicTools,
+    ];
+  } catch {
+    return publicTools;
+  }
 }
 
 export function HomeLanding({
@@ -168,7 +173,7 @@ export function HomeLanding({
   }, [forgejo?.repos, repoQuery]);
 
   const embedTools = useMemo(() => buildEmbedTools(settings), [settings]);
-  const hasExamples = projects.some((p) => p.id === 'atlas-platform' || p.id === 'tide-toolkit');
+  const hasExamples = projects.some((p) => p.id === 'atlas-platform');
 
   async function handleImport(repo: ForgejoRepo) {
     const normalized = repo.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

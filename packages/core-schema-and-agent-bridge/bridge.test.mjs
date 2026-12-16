@@ -4,9 +4,12 @@ import path from 'node:path';
 import os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { startService } from '../../electron/service.mjs';
 import { Workspace } from './workspace.mjs';
 import { callTool } from './mcp.mjs';
+import { harnessBrief } from './hub.mjs';
+import { runSessionStartHook, runStopGateHook } from './hooks.mjs';
 import { linkRepo, unlinkRepo } from './staple.mjs';
 import { requestHeaders } from './llm.mjs';
 
@@ -144,12 +147,12 @@ test('supports custom templates, project scaffolding, origin remote, and on-dema
   assert.ok(tpls.some(x=>x.id==='software-architecture'));
   const saved=await send('/templates','POST',{name:'Custom Service',category:'Lab',description:'Test template',artifacts:[{id:'readme-note',title:'Service README',kind:'spec',parentId:null,labels:['service'],status:'draft',body:'# {{projectTitle}}\nReady.'}]});
   assert.equal(saved.status,201);
-  const created=await send('/projects','POST',{title:'Forge Test',templateId:'custom-service',forgejoRemote:'ssh://git@192.168.1.230:2222/Flambeau/forge-test.git',initGit:true});
+  const created=await send('/projects','POST',{title:'Forge Test',templateId:'custom-service',forgejoRemote:'ssh://git@git.example.invalid:2222/example/forge-test.git',initGit:true});
   assert.equal(created.status,201);
   const doc=(await send('/projects/forge-test/artifacts/readme-note')).data;
   assert.match(doc.body,/# Forge Test/);
   const git=(await send('/projects/forge-test/git')).data;
-  if(git.available) assert.equal(git.remote,'ssh://git@192.168.1.230:2222/Flambeau/forge-test.git');
+  if(git.available) assert.equal(git.remote,'ssh://git@git.example.invalid:2222/example/forge-test.git');
   const pinned=(await send('/settings','PATCH',{pinnedProjects:['forge-test']})).data;
   assert.deepEqual(pinned.pinnedProjects,['forge-test']);
   const ex=await send('/examples','POST',{});
@@ -422,4 +425,80 @@ test('pins threads, keeps provider secrets, scopes skills, and stops after eight
   const looped=await send(`${project}/chat`,'POST',{messages:[{role:'user',content:'loop-eight'}],routeId:'alpha-route',threadId:thread.data.id,toggles:{skills:false,memory:false,mcp:false}});
   assert.equal(looped.data.reply,'Completed requested workspace actions.');
   assert.equal(seen.filter(item=>String(item.body.messages?.at(-1)?.content||'').includes('loop-eight') || item.body.messages?.some(message=>message.role==='tool')).length,8);
+});
+
+test('supports expanded MCP tools, antigravity/all linking, and SessionStart/Stop hooks',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'ember-enforce-'));
+  const repo=await fs.mkdtemp(path.join(os.tmpdir(),'ember-repo-'));
+  const unlinked=await fs.mkdtemp(path.join(os.tmpdir(),'ember-unlinked-'));
+  const artDir=await fs.mkdtemp(path.join(os.tmpdir(),'ember-art-'));
+  t.after(async()=>{
+    await fs.rm(root,{force:true,recursive:true});
+    await fs.rm(repo,{force:true,recursive:true});
+    await fs.rm(unlinked,{force:true,recursive:true});
+    await fs.rm(artDir,{force:true,recursive:true});
+  });
+
+  const ws=new Workspace({root,local:true});
+  await ws.init();
+  const created=await callTool(ws,'project_create',{title:'Controller Map Mod',id:'controller-map',description:'Farever mod'});
+  assert.equal(created.isError,false);
+  const listed=JSON.parse((await callTool(ws,'list_projects',{})).content[0].text);
+  assert.equal(listed.some(p=>p.id==='controller-map'),true);
+
+  const widgets=JSON.parse((await callTool(ws,'widgets_list',{})).content[0].text);
+  assert.equal(Array.isArray(widgets) && widgets.length>=8,true);
+  const savedW=await callTool(ws,'widget_save',{id:'mod-status',name:'Mod Status',blocks:[{id:'b1',kind:'header',label:'Controller Map'}]});
+  assert.equal(savedW.isError,false);
+
+  const briefObj=await ws.brief('controller-map');
+  const agyBrief=harnessBrief(briefObj,'antigravity');
+  assert.equal(Array.isArray(agyBrief.injectSteps) && agyBrief.injectSteps.length===1,true);
+  assert.match(agyBrief.injectSteps[0].systemMessage.systemMessage,/controller-map/);
+
+  // Init git repo and link with --harness all
+  spawnSync('git',['init'],{cwd:repo,windowsHide:true});
+  spawnSync('git',['config','user.email','test@example.com'],{cwd:repo,windowsHide:true});
+  spawnSync('git',['config','user.name','Tester'],{cwd:repo,windowsHide:true});
+  await fs.writeFile(path.join(repo,'README.md'),'# Mod\n');
+  spawnSync('git',['add','.'],{cwd:repo,windowsHide:true});
+  spawnSync('git',['commit','-m','init'],{cwd:repo,windowsHide:true});
+
+  const cliPath=path.resolve('packages/core-schema-and-agent-bridge/cli.mjs');
+  await linkRepo({repo,projectId:'controller-map',workspace:root,harness:'all',cliPath});
+  const agentsMd=await fs.readFile(path.join(repo,'AGENTS.md'),'utf8');
+  assert.match(agentsMd,/Project Atlas Ember/);
+  assert.match(agentsMd,/handoff controller-map --workspace/);
+  const agyHooks=JSON.parse(await fs.readFile(path.join(repo,'.agents','hooks.json'),'utf8'));
+  assert.equal(Array.isArray(agyHooks['project-atlas-ember'].SessionStart),true);
+  assert.equal(Array.isArray(agyHooks['project-atlas-ember'].Stop),true);
+
+  // Unlinked repo returns {}
+  const unlinkedStart=await runSessionStartHook({cwd:unlinked,conversationId:'conv-u',artifactDirectoryPath:artDir});
+  assert.deepEqual(unlinkedStart,{});
+
+  // Linked repo SessionStart injects brief
+  const linkedStart=await runSessionStartHook({cwd:repo,conversationId:'conv-1',artifactDirectoryPath:artDir});
+  assert.equal(Array.isArray(linkedStart.injectSteps),true);
+  assert.match(linkedStart.injectSteps[0].systemMessage.systemMessage,/controller-map/);
+
+  // Dirty git repo without handoff triggers Stop enforcement once
+  await fs.writeFile(path.join(repo,'README.md'),'# Mod\nEdited\n');
+  const blockedStop=await runStopGateHook({cwd:repo,conversationId:'conv-1',artifactDirectoryPath:artDir,terminationReason:'NO_TOOL_CALL',continuationActive:false});
+  assert.equal(blockedStop.decision,'continue');
+  assert.match(blockedStop.reason,/controller-map/);
+
+  // continuationActive: true never loops
+  const noLoop=await runStopGateHook({cwd:repo,conversationId:'conv-1',artifactDirectoryPath:artDir,terminationReason:'NO_TOOL_CALL',continuationActive:true});
+  assert.deepEqual(noLoop,{});
+
+  // After writing a handoff, Stop allows cleanly
+  await callTool(ws,'handoff',{projectId:'controller-map',title:'Checkpoint',body:'Updated README',next:'Test build',blockers:'none'});
+  const allowedStop=await runStopGateHook({cwd:repo,conversationId:'conv-1',artifactDirectoryPath:artDir,terminationReason:'NO_TOOL_CALL',continuationActive:false});
+  assert.deepEqual(allowedStop,{});
+
+  // Unlink cleans .agents/hooks.json
+  await unlinkRepo({repo,projectId:'controller-map',harness:'all'});
+  const afterUnlink=JSON.parse(await fs.readFile(path.join(repo,'.agents','hooks.json'),'utf8'));
+  assert.equal(afterUnlink['project-atlas-ember'],undefined);
 });

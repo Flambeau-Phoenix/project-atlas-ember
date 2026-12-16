@@ -67,7 +67,7 @@ export function HindsightModal({ project, settings, local, onClose, onOpenSettin
   }
 
   const targetBank = project?.id || bankId || 'triage';
-  const controlUrl = data?.controlUrl || settings.hindsightControlUrl || 'http://100.80.44.124:9999';
+  const controlUrl = data?.controlUrl || settings.hindsightControlUrl || '';
   const recallSnippet = `Use Hindsight MCP: recall(bank_id="${targetBank}", query="architecture decisions and current status")`;
 
   const filteredBanks = useMemo(() => {
@@ -87,11 +87,17 @@ export function HindsightModal({ project, settings, local, onClose, onOpenSettin
               Browse memory banks, mental models, and documents. Distinct from Ember&rsquo;s local project records.
             </small>
           </div>
-          <a href={controlUrl} target="_blank" rel="noreferrer" className="forge-btn" data-variant="primary" data-size="sm">
-            <span className="forge-btn-content">
-              <Brain size={14} /> Open Control Plane <ArrowUpRight size={13} />
-            </span>
-          </a>
+          {controlUrl ? (
+            <a href={controlUrl} target="_blank" rel="noreferrer" className="forge-btn" data-variant="primary" data-size="sm">
+              <span className="forge-btn-content">
+                <Brain size={14} /> Open Control Plane <ArrowUpRight size={13} />
+              </span>
+            </a>
+          ) : (
+            <ForgeSpecularButton variant="secondary" size="sm" onClick={onOpenSettings}>
+              Configure URL
+            </ForgeSpecularButton>
+          )}
         </div>
 
         <ForgeTerminal

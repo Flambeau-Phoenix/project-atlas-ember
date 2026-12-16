@@ -26,6 +26,7 @@ import {
 } from '../../../packages/core-schema-and-agent-bridge/types';
 import { ForgeGlideSelect, ForgeSpecularButton } from './forge';
 import { IconButton, kindIcons, kindLabels, matchesArtifact, statusLabels } from './kit';
+import { ExplorerSuggestionCard, type SuggestedDocPreset } from './SuggestedDocs';
 
 export function Explorer({
   project,
@@ -35,6 +36,7 @@ export function Explorer({
   onProject,
   onArtifact,
   onCreateArtifact,
+  onCreatePreset,
   onCreateProject,
   onOpenWorkspace,
   onFiles,
@@ -48,6 +50,7 @@ export function Explorer({
   onProject: (id: string) => void;
   onArtifact: (id: string) => void;
   onCreateArtifact: (parent?: string) => void;
+  onCreatePreset?: (preset: SuggestedDocPreset) => void;
   onCreateProject: () => void;
   onOpenWorkspace: () => void;
   onFiles: () => void;
@@ -62,6 +65,7 @@ export function Explorer({
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<Kind | ''>('');
   const [status, setStatus] = useState<Status | ''>('');
+  const [dismissedSuggest, setDismissedSuggest] = useState<Record<string, boolean>>({});
   const activeFilter = Boolean(query || label || kind || status);
 
   const filtered = useMemo(() => {
@@ -353,6 +357,26 @@ export function Explorer({
             <p className="tree-empty">{activeFilter ? 'No matching artifacts.' : 'No artifacts yet.'}</p>
           )}
         </nav>
+
+        {project && onCreatePreset ? (
+          <ExplorerSuggestionCard
+            projectId={project.id}
+            artifacts={artifacts}
+            dismissed={
+              Boolean(dismissedSuggest[project.id]) ||
+              (typeof window !== 'undefined' && window.sessionStorage.getItem(`ember:suggest:dismiss:${project.id}`) === '1')
+            }
+            onDismiss={() => {
+              setDismissedSuggest((prev) => ({ ...prev, [project.id]: true }));
+              try {
+                window.sessionStorage.setItem(`ember:suggest:dismiss:${project.id}`, '1');
+              } catch {
+                /* ignore */
+              }
+            }}
+            onCreatePreset={onCreatePreset}
+          />
+        ) : null}
 
         <div className="quick-access">
           <div className="eyebrow">QUICK ACCESS</div>

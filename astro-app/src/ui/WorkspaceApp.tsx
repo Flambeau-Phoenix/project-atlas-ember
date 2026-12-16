@@ -30,6 +30,7 @@ import {
   HardDrive,
   History,
   Home,
+  LayoutGrid,
   Library,
   Maximize2,
   Network,
@@ -41,6 +42,7 @@ import {
   Save,
   Search,
   Settings2,
+  Sparkles,
   SquareTerminal,
   X,
 } from 'lucide-react';
@@ -62,7 +64,7 @@ import {
   type WorkspaceSettings,
 } from '../../../packages/core-schema-and-agent-bridge/types';
 import { AgentGitView, type AgentScope } from './AgentGit';
-import { EmberChat, ThreadGrid } from './AgentChat';
+import { EmberChat } from './AgentChat';
 import { ArchitectureView, type Selection } from './Architecture';
 import { ContextMapperModal } from './ContextMapperModal';
 import { DocumentView, Inspector, MetadataDialog, NoDocument, type ViewMode } from './Document';
@@ -72,6 +74,7 @@ import { HindsightModal } from './HindsightModal';
 import { HubView } from './Hub';
 import { HomeLanding } from './HomeLanding';
 import { HomelabSettingsModal } from './HomelabModal';
+import { getSuggestedDocs, type SuggestedDocPreset } from './SuggestedDocs';
 import {
   EmberWordmark,
   ForgeChipInput,
@@ -110,6 +113,7 @@ import {
   TextDiff,
 } from './kit';
 import { TemplateBuilderModal } from './TemplateBuilder';
+import { WidgetCreatorModal } from './WidgetCreatorModal';
 
 type View = 'home' | 'workspace' | 'architecture' | 'files' | 'hub' | 'assistant' | 'agent';
 type ProjectTab = 'workspace' | 'architecture' | 'files' | 'hub' | 'assistant' | 'agent';
@@ -118,9 +122,9 @@ type Draft = { base: DocumentRecord; body: string };
 
 const defaultLayout: LayoutSettings = { tree: true, inspector: true, side: 'right', treeSize: 250, dockSize: 292 };
 const defaultWsSettings: WorkspaceSettings = {
-  forgejoUrl: 'http://192.168.1.230:8105',
+  forgejoUrl: '',
   hasForgejoToken: false,
-  hubUrl: 'http://192.168.1.230:8100',
+  hubUrl: '',
   pinnedProjects: [],
 };
 const defaultScope: AgentScope = { type: 'project', value: '' };
@@ -167,13 +171,15 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
   const [snap, setSnap] = useState(initial);
   const [doc, setDoc] = useState<DocumentRecord | null>(initial?.doc ?? null);
   const [view, setView] = useState<View>('home');
-  const [mode, setMode] = useState<ViewMode>('preview');
+  const [mode, setMode] = useState<ViewMode>('canvas');
   const [tabs, setTabs] = useState(initialTabs(initial));
   const [layout, setLayout] = useState<LayoutSettings>(defaultLayout);
   const [focusMode, setFocusMode] = useState(false);
   const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(defaultWsSettings);
   const [layoutLoaded, setLayoutLoaded] = useState(false);
   const [folderVersion, setFolderVersion] = useState(0);
+  const [widgetVersion, setWidgetVersion] = useState(0);
+  const [widgetCreatorOpen, setWidgetCreatorOpen] = useState(false);
   const [compactTree, setCompactTree] = useState(false);
   const [compactDock, setCompactDock] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -212,6 +218,8 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
   const fetchIndex = useRef(0);
   const seekTick = useRef(1);
   const saving = useRef(false);
+  const lastGitJsonRef = useRef('');
+  const lastEventsJsonRef = useRef('');
 
   const project = snap?.project ?? null;
   const projectId = project?.id || '';
@@ -223,7 +231,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
   const graph = snap?.graph ?? null;
   const artifacts = useMemo(() => snap?.artifacts ?? [], [snap?.artifacts]);
   const dock: ChatDock = wsSettings.chatDock || 'bubble';
-  const showOverlay = panelOpen && view !== 'home' && Boolean(project);
+  const showOverlay = panelOpen && view !== 'home' && view !== 'assistant' && Boolean(project);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -282,9 +290,18 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
     const id = projectId;
     try {
       const status = await request<GitState>(`${projectApi(id)}/git`);
-      setGit(status);
+      const serialized = JSON.stringify(status);
+      if (serialized !== lastGitJsonRef.current) {
+        lastGitJsonRef.current = serialized;
+        setGit(status);
+      }
     } catch (e) {
-      setGit({ initialized: false, available: false, client: 'Unavailable', diagnostic: message(e) });
+      const fallback: GitState = { initialized: false, available: false, client: 'Unavailable', diagnostic: message(e) };
+      const serialized = JSON.stringify(fallback);
+      if (serialized !== lastGitJsonRef.current) {
+        lastGitJsonRef.current = serialized;
+        setGit(fallback);
+      }
     }
   }, [projectId]);
 
@@ -292,7 +309,11 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
     if (!projectId) return;
     try {
       const list = await request<Event[]>(`${projectApi(projectId)}/events`);
-      setEvents(list);
+      const serialized = JSON.stringify(list);
+      if (serialized !== lastEventsJsonRef.current) {
+        lastEventsJsonRef.current = serialized;
+        setEvents(list);
+      }
     } catch (e) {
       notify(message(e));
     }
@@ -447,7 +468,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
       setDoc(record);
       acceptDoc(record);
       if (anchor) {
-        setMode(/^L\d+$/i.test(anchor) ? 'edit' : mode === 'edit' ? 'preview' : mode);
+        setMode(/^L\d+$/i.test(anchor) ? 'source' : mode === 'source' ? 'preview' : mode);
         setSeek({ anchor, tick: seekTick.current++ });
       } else {
         setSeek(null);
@@ -505,7 +526,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
     }
     if (id === activeId && anchor) {
       setView('workspace');
-      setMode(/^L\d+$/i.test(anchor) ? 'edit' : mode === 'edit' ? 'preview' : mode);
+      setMode(/^L\d+$/i.test(anchor) ? 'source' : mode === 'source' ? 'preview' : mode);
       setSeek({ anchor, tick: seekTick.current++ });
     } else {
       void openDoc(id, anchor);
@@ -577,9 +598,46 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
     setDialog('artifact');
   }
 
+  async function createPresetArtifact(preset: SuggestedDocPreset) {
+    if (!projectId) {
+      setDialog('project');
+      return;
+    }
+    let candidateId = preset.id;
+    let suffix = 2;
+    while (artifacts.some((a) => a.id === candidateId)) {
+      candidateId = `${preset.id}-${suffix++}`;
+    }
+    try {
+      const next = await request<DocumentRecord>(`${projectApi(projectId)}/artifacts`, {
+        method: 'POST',
+        data: {
+          title: preset.title,
+          id: candidateId,
+          kind: preset.kind,
+          parentId: null,
+          summary: preset.summary,
+          labels: preset.labels,
+          body: preset.body,
+          actor: 'Workspace',
+        },
+      });
+      acceptDoc(next);
+      setDoc(next);
+      setTabs((v) => (v.includes(next.meta.id) ? v : [...v, next.meta.id]));
+      setMode('canvas');
+      setView('workspace');
+      void loadGit();
+      void loadEvents();
+      notify(`Created ${preset.title}`);
+    } catch (e) {
+      notify(message(e));
+    }
+  }
+
   function chooseProject(id: string) {
     setView('workspace');
-    setMode('preview');
+    setMode('canvas');
     setFocusMode(false);
     setSeek(null);
     setCompactTree(false);
@@ -608,7 +666,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
         setLayoutLoaded(false);
         setFolderVersion((v) => v + 1);
         setView('home');
-        setMode('preview');
+        setMode('canvas');
         setDialog(null);
         await reload(undefined, undefined, { reset: true });
         notify('Workspace folder opened');
@@ -739,26 +797,28 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
     setLayout((v) => ({ ...v, inspector: !v.inspector }));
   }
 
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (!e.ctrlKey && !e.metaKey) return;
-      const key = e.key.toLowerCase();
-      if (key === 'k') {
-        e.preventDefault();
-        setDialog((d) => (d === 'search' ? null : 'search'));
-      }
-      if (key === 's' && view === 'workspace') {
-        e.preventDefault();
-        void save();
-      }
-      if (key === 'n' && !e.shiftKey && view !== 'home') {
-        e.preventDefault();
-        newArtifact();
-      }
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcutRef.current = (e: KeyboardEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'k') {
+      e.preventDefault();
+      setDialog((d) => (d === 'search' ? null : 'search'));
     }
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  });
+    if (key === 's' && view === 'workspace') {
+      e.preventDefault();
+      void save();
+    }
+    if (key === 'n' && !e.shiftKey && view !== 'home') {
+      e.preventDefault();
+      newArtifact();
+    }
+  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!Object.keys(drafts).length) return;
@@ -873,6 +933,14 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
       subtitle: 'Open recall snippets and configured memory banks',
       icon: <Brain size={14} />,
       onSelect: () => setDialog('hindsight'),
+    },
+    {
+      id: 'cmd-widget-creator',
+      group: 'Commands',
+      title: 'Open Widget Creator Studio',
+      subtitle: 'Compose custom widgets from 16 components or import React/JSX code',
+      icon: <Sparkles size={14} />,
+      onSelect: () => setWidgetCreatorOpen(true),
     },
     {
       id: 'cmd-focus',
@@ -995,6 +1063,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
                     onProject={chooseProject}
                     onArtifact={(id) => void openDoc(id)}
                     onCreateArtifact={newArtifact}
+                    onCreatePreset={(preset) => void createPresetArtifact(preset)}
                     onCreateProject={() => {
                       setSelectedTemplateId('blank');
                       setDialog('project');
@@ -1055,17 +1124,30 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
 
                       <div className="tab-tools">
                         {doc ? (
-                          <ForgeRubberSegment<ViewMode>
-                            ariaLabel="Document view mode"
-                            size="sm"
-                            value={mode}
-                            onChange={setMode}
-                            options={[
-                              { value: 'edit', label: 'Edit', icon: <Code2 size={13} /> },
-                              { value: 'split', label: 'Split', icon: <Columns2 size={13} /> },
-                              { value: 'preview', label: 'Preview', icon: <FileText size={13} /> },
-                            ]}
-                          />
+                          doc.meta.kind === 'folder' ? (
+                            <ForgeRubberSegment<'canvas' | 'source'>
+                              ariaLabel="Folder view mode"
+                              size="sm"
+                              value={mode === 'source' ? 'source' : 'canvas'}
+                              onChange={setMode}
+                              options={[
+                                { value: 'canvas', label: 'Overview', icon: <LayoutGrid size={13} /> },
+                                { value: 'source', label: 'Source', icon: <Code2 size={13} /> },
+                              ]}
+                            />
+                          ) : (
+                            <ForgeRubberSegment<'canvas' | 'split' | 'source'>
+                              ariaLabel="Document view mode"
+                              size="sm"
+                              value={mode === 'preview' ? 'canvas' : mode}
+                              onChange={setMode}
+                              options={[
+                                { value: 'canvas', label: 'Canvas', icon: <LayoutGrid size={13} /> },
+                                { value: 'split', label: 'Split', icon: <Columns2 size={13} /> },
+                                { value: 'source', label: 'Source', icon: <Code2 size={13} /> },
+                              ]}
+                            />
+                          )
                         ) : null}
                         <ForgeWarmTooltip label={focusMode ? 'Exit Focus Mode' : 'Focus Mode'} side="bottom">
                           <IconButton title="Toggle focus mode" active={focusMode} onClick={() => setFocusMode((v) => !v)}>
@@ -1160,7 +1242,10 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
                           setView('architecture');
                         }}
                         onFile={showFile}
+                        onCreateChild={(parentId) => newArtifact(parentId)}
+                        onChangeMode={setMode}
                         seek={seek}
+                        widgetVersion={widgetVersion}
                       />
                     ) : pendingDoc || (!snap && !initialError) ? (
                       <div className="blank">
@@ -1178,7 +1263,12 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
                         </ForgeSpecularButton>
                       </Blank>
                     ) : (
-                      <NoDocument onNew={() => newArtifact()} hasProject={Boolean(project)} />
+                      <NoDocument
+                        onNew={() => newArtifact()}
+                        hasProject={Boolean(project)}
+                        artifacts={artifacts}
+                        onCreatePreset={(preset) => void createPresetArtifact(preset)}
+                      />
                     )}
                   </div>
                 ) : null}
@@ -1259,19 +1349,30 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
                     : <NoDocument hasProject={false} onNew={() => setDialog('project')} />
                   : null}
 
-                {/* Excluded MUI X AI Agent ThreadGrid — isolated via .ember-muix-zone */}
                 {view === 'assistant'
                   ? project
                     ? (
-                        <div className="scroll-view ember-muix-zone">
-                          <ThreadGrid
+                        <div className="forge-agent-tab-host">
+                          <EmberChat
                             key={projectId}
                             project={project}
-                            onOpen={(thread) => {
-                              setThreadId(thread.id);
-                              setPanelOpen(true);
-                              void setChatDock('open');
+                            threadId={threadId}
+                            settings={wsSettings}
+                            local={snap?.mode === 'local'}
+                            variant="full"
+                            onSettings={setWsSettings}
+                            onMutated={() => {
+                              void reload(projectId, activeId || undefined, { quiet: true });
+                              void loadGit();
+                              void loadEvents();
+                              void loadTemplates();
+                              setWidgetVersion((v) => v + 1);
                             }}
+                            onDock={(next) => {
+                              if (next === 'hidden') setPanelOpen(false);
+                              void setChatDock(next);
+                            }}
+                            onThread={setThreadId}
                           />
                         </div>
                       )
@@ -1424,7 +1525,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
               acceptDoc(next);
               setDoc(next);
               setTabs((v) => (v.includes(next.meta.id) ? v : [...v, next.meta.id]));
-              setMode('edit');
+              setMode('canvas');
               setView('workspace');
               setDialog(null);
               void loadGit();
@@ -1607,7 +1708,7 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
         ) : null}
       </div>
 
-      {/* ── EXCLUDED MUI X AI AGENT OVERLAY & FLOATING LAUNCHER (UNTOUCHED) ── */}
+      {/* ── Quick Agent Slide-Over Drawer (on non-Agent tabs) ── */}
       <div ref={holdSlot} hidden />
       {showOverlay ? (
         <div
@@ -1619,23 +1720,11 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
         />
       ) : null}
       {showOverlay ? (
-        <section className="agent-overlay" role="dialog" aria-label="Agent thread">
-          <header className="agent-overlay-bar">
-            <span>Agent</span>
-            <button
-              type="button"
-              onClick={() => {
-                setPanelOpen(false);
-                if (dock === 'open') void setChatDock('bubble');
-              }}
-            >
-              Close
-            </button>
-          </header>
+        <section data-ember-forge-portal="" className="forge-agent-drawer" role="dialog" aria-label="Agent drawer">
           <div ref={overlaySlot} className="agent-overlay-body" />
         </section>
       ) : null}
-      {project && view !== 'home' && dock !== 'hidden' && !showOverlay ? (
+      {project && view !== 'home' && view !== 'assistant' && dock !== 'hidden' && !showOverlay ? (
         <button
           type="button"
           className="chat-launcher"
@@ -1648,29 +1737,49 @@ function WorkspaceAppInner({ initial }: { initial: Snapshot | null }) {
           <Bot size={20} />
         </button>
       ) : null}
-      {project && chatNode
+      {project && chatNode && view !== 'assistant'
         ? createPortal(
             <EmberChat
               project={project}
               threadId={threadId}
               settings={wsSettings}
               local={snap?.mode === 'local'}
+              variant="drawer"
               onSettings={setWsSettings}
               onMutated={() => {
                 void reload(projectId, activeId || undefined, { quiet: true });
                 void loadGit();
                 void loadEvents();
                 void loadTemplates();
+                setWidgetVersion((v) => v + 1);
               }}
               onDock={(next) => {
                 if (next === 'hidden') setPanelOpen(false);
                 void setChatDock(next);
               }}
               onThread={setThreadId}
+              onExpand={() => {
+                setPanelOpen(false);
+                if (dock === 'open') void setChatDock('bubble');
+                setViewTab('assistant');
+              }}
+              onClose={() => {
+                setPanelOpen(false);
+                if (dock === 'open') void setChatDock('bubble');
+              }}
             />,
             chatNode,
           )
         : null}
+      {widgetCreatorOpen ? (
+        <WidgetCreatorModal
+          onClose={() => setWidgetCreatorOpen(false)}
+          onSaved={() => {
+            setWidgetVersion((v) => v + 1);
+            notify('Widget saved to workspace library.');
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1705,6 +1814,7 @@ function CreateDialog({
   const [artKind, setArtKind] = useState<Kind>('note');
   const [artParent, setArtParent] = useState(parent || '');
   const [artLabels, setArtLabels] = useState<string[]>([]);
+  const [artBody, setArtBody] = useState('');
   const [step, setStep] = useState(0);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1745,6 +1855,7 @@ function CreateDialog({
         parentId: artParent || null,
         summary: description,
         labels: artLabels,
+        ...(artBody ? { body: artBody } : {}),
       });
     } catch (error) {
       setErr(message(error));
@@ -1899,9 +2010,37 @@ function CreateDialog({
     );
   }
 
+  const suggestedPresets = getSuggestedDocs(artifacts).all;
+
   return (
     <Modal title="New Artifact" kicker="ARTIFACT EXPLORER" wide onClose={onClose}>
       <form className="forge-stack" onSubmit={submitArtifact}>
+        <div className="forge-field">
+          <span className="forge-field-label">Quick start <small>optional starter template</small></span>
+          <div className="forge-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {suggestedPresets.map((preset) => {
+              const Icon = preset.icon;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="forge-ed-pill"
+                  onClick={() => {
+                    setName(preset.title);
+                    setEditId(false);
+                    setArtKind(preset.kind);
+                    setDescription(preset.summary);
+                    setArtLabels(preset.labels);
+                    setArtBody(preset.body);
+                  }}
+                >
+                  <Icon size={12} /> {preset.title}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {err ? (
           <div className="notice error" role="alert">
             {err}

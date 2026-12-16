@@ -33,27 +33,42 @@ type Props = {
 type ToolItem = { name: string; desc: string; url: string; group: string };
 
 function homelabTools(hubUrl: string, forgejoUrl: string): ToolItem[] {
-  let host = '192.168.1.230';
-  try {
-    host = new URL(hubUrl || 'http://192.168.1.230:8100').hostname;
-  } catch {
-    /* fallback */
+  let host = '';
+  const rawHub = (hubUrl || '').trim();
+  if (rawHub) {
+    try {
+      host = new URL(rawHub).hostname;
+    } catch {
+      host = '';
+    }
   }
-  const fUrl = forgejoUrl || `http://${host}:8105`;
-  return [
-    { group: 'Control & Research', name: 'Mission Control Hub', desc: 'Central service monitor, MCP & Skill installer', url: hubUrl || `http://${host}:8100/` },
-    { group: 'Control & Research', name: 'SearXNG Search', desc: 'Private metasearch engine for research & agents', url: `http://${host}:8122/` },
-    { group: 'Control & Research', name: 'Crawl4AI', desc: 'Self-hosted web crawler & Markdown extractor API', url: `http://${host}:11235/` },
-    { group: 'Control & Research', name: 'Hindsight Control Plane', desc: 'Persistent engineering memory banks & recall', url: `http://${host}:9999/` },
-    { group: 'Git & Review', name: 'Forgejo Git Forge', desc: 'Self-hosted repos, PRs, issues, SSH port 2222', url: fUrl },
-    { group: 'Git & Review', name: 'Mira Code Reviewer', desc: 'AI PR reviewer (@Flambeau review / @Flambeau ask)', url: `http://${host}:8106/` },
-    { group: 'Dev & API Tools', name: 'Hoppscotch Studio', desc: 'REST, GraphQL, SSE & WebSocket API client', url: `http://${host}:8103/` },
-    { group: 'Dev & API Tools', name: 'IT-Tools', desc: '80+ developer utilities (JWT, regex, JSON, hash)', url: `http://${host}:8101/` },
-    { group: 'Dev & API Tools', name: 'CyberChef', desc: 'Encoding, ciphers, hex & data recipes', url: `http://${host}:8102/` },
-    { group: 'Diagrams & Visuals', name: 'Excalidraw (WGU)', desc: 'Hand-drawn architecture whiteboards', url: 'https://webgameuniverse.com/games/apps/excalidraw/' },
-    { group: 'Diagrams & Visuals', name: 'Mermaid Live (WGU)', desc: 'Flowcharts, sequence & state diagrams', url: 'https://webgameuniverse.com/games/apps/mermaid/edit/' },
-    { group: 'Diagrams & Visuals', name: 'drawDB (WGU)', desc: 'Relational database schema & SQL DDL designer', url: 'https://webgameuniverse.com/games/apps/drawdb/editor/' },
-  ];
+  const fUrl = (forgejoUrl || '').trim() || (host ? `http://${host}:8105` : '');
+  const items: ToolItem[] = [];
+  if (host) {
+    items.push(
+      { group: 'Control & Research', name: 'Mission Control Hub', desc: 'Central service monitor, MCP & Skill installer', url: rawHub },
+      { group: 'Control & Research', name: 'SearXNG Search', desc: 'Private metasearch engine for research & agents', url: `http://${host}:8122/` },
+      { group: 'Control & Research', name: 'Crawl4AI', desc: 'Self-hosted web crawler & Markdown extractor API', url: `http://${host}:11235/` },
+      { group: 'Control & Research', name: 'Hindsight Control Plane', desc: 'Persistent engineering memory banks & recall', url: `http://${host}:9999/` },
+    );
+  }
+  if (fUrl) {
+    items.push({ group: 'Git & Review', name: 'Forgejo Git Forge', desc: 'Self-hosted repos, PRs, issues, and SSH remotes', url: fUrl });
+  }
+  if (host) {
+    items.push(
+      { group: 'Git & Review', name: 'Mira Code Reviewer', desc: 'Self-hosted AI pull-request code reviewer', url: `http://${host}:8106/` },
+      { group: 'Dev & API Tools', name: 'Hoppscotch Studio', desc: 'REST, GraphQL, SSE & WebSocket API client', url: `http://${host}:8103/` },
+      { group: 'Dev & API Tools', name: 'IT-Tools', desc: '80+ developer utilities (JWT, regex, JSON, hash)', url: `http://${host}:8101/` },
+      { group: 'Dev & API Tools', name: 'CyberChef', desc: 'Encoding, ciphers, hex & data recipes', url: `http://${host}:8102/` },
+    );
+  }
+  items.push(
+    { group: 'Diagrams & Visuals', name: 'Excalidraw', desc: 'Hand-drawn architecture whiteboards', url: 'https://excalidraw.com/' },
+    { group: 'Diagrams & Visuals', name: 'Mermaid Live', desc: 'Flowcharts, sequence & state diagrams', url: 'https://mermaid.live/' },
+    { group: 'Diagrams & Visuals', name: 'drawDB', desc: 'Relational database schema & SQL DDL designer', url: 'https://www.drawdb.app/editor' },
+  );
+  return items;
 }
 
 function buildOnboardingPrompt(project: Project | null, forgejoUrl: string): string {
@@ -79,8 +94,8 @@ node "$CLI" write ${pid} <artifact-id> --input changes.md --expected-revision <r
 - On HTTP 409 conflict, re-read and merge instead of overwriting.
 
 ## 3. Git & Forgejo Workflow
-- Standard Git remote is \`origin\` (Forgejo at ${forgejoUrl}).
-- Open a PR on Forgejo and comment \`@Flambeau review\` for an automated Mira AI code review.`;
+- Standard Git remote is \`origin\`${forgejoUrl ? ` (Forgejo at ${forgejoUrl})` : ''}.
+- Open a pull request on your configured Git forge to review changes.`;
 }
 
 const API_ENDPOINTS = [
@@ -108,10 +123,10 @@ export function HomelabSettingsModal({
 }: Props) {
   const { effects, setEffects } = useForgeEffects();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [forgejoUrl, setForgejoUrl] = useState(settings.forgejoUrl || 'http://192.168.1.230:8105');
+  const [forgejoUrl, setForgejoUrl] = useState(settings.forgejoUrl || '');
   const [forgejoToken, setForgejoToken] = useState('');
-  const [hubUrl, setHubUrl] = useState(settings.hubUrl || 'http://192.168.1.230:8100');
-  const [hindsightUrl, setHindsightUrl] = useState(settings.hindsightUrl || 'http://192.168.1.230:8888');
+  const [hubUrl, setHubUrl] = useState(settings.hubUrl || '');
+  const [hindsightUrl, setHindsightUrl] = useState(settings.hindsightUrl || '');
   const [hindsightToken, setHindsightToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -183,6 +198,7 @@ export function HomelabSettingsModal({
                     className="forge-input"
                     value={forgejoUrl}
                     onChange={(e) => setForgejoUrl(e.target.value)}
+                    placeholder="https://forge.example.com"
                     disabled={!local}
                   />
                 </div>
@@ -192,6 +208,7 @@ export function HomelabSettingsModal({
                     className="forge-input"
                     value={hubUrl}
                     onChange={(e) => setHubUrl(e.target.value)}
+                    placeholder="http://localhost:8100"
                     disabled={!local}
                   />
                 </div>
@@ -219,6 +236,7 @@ export function HomelabSettingsModal({
                     className="forge-input"
                     value={hindsightUrl}
                     onChange={(e) => setHindsightUrl(e.target.value)}
+                    placeholder="http://localhost:8888"
                     disabled={!local}
                   />
                 </div>
@@ -311,6 +329,13 @@ export function HomelabSettingsModal({
 
         {tab === 'homelab' ? (
           <div className="homelab-groups">
+            {!settings.hubUrl && !settings.forgejoUrl ? (
+              <div className="forge-surface-card" style={{ padding: '10px 12px' }}>
+                <small className="forge-muted">
+                  Configure a Mission Control Hub or Forgejo URL under <strong>General &amp; Forgejo</strong> to populate self-hosted service links here.
+                </small>
+              </div>
+            ) : null}
             {groups.map((group) => (
               <div key={group} className="homelab-group">
                 <span className="forge-kicker">{group}</span>

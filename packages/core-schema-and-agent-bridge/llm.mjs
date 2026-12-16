@@ -63,6 +63,11 @@ function storedRoutes(saved) {
   return Array.isArray(saved.llmRoutes) ? saved.llmRoutes.filter(item => item && typeof item.id === 'string' && typeof item.providerId === 'string' && typeof item.model === 'string') : [];
 }
 
+function cleanModelList(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(item => (typeof item === 'string' ? item.trim().slice(0, 120) : '')).filter(Boolean))].slice(0, 200);
+}
+
 export function llmDirectory(saved = {}) {
   const legacyUrl = typeof saved.llmBaseUrl === 'string' && saved.llmBaseUrl ? String(saved.llmBaseUrl).replace(/\/+$/, '') : DEFAULT_LLM_BASE_URL;
   const legacyModel = typeof saved.llmModel === 'string' && saved.llmModel ? saved.llmModel : DEFAULT_LLM_MODEL;
@@ -74,10 +79,12 @@ export function llmDirectory(saved = {}) {
     apiKey: typeof item.apiKey === 'string' ? item.apiKey : '',
     headers: storedHeaders(item.headers),
     sendSessionHeader: item.sendSessionHeader === true,
+    resolvedModels: cleanModelList(item.resolvedModels),
+    resolvedAt: typeof item.resolvedAt === 'string' ? item.resolvedAt : '',
   }));
   let routes = storedRoutes(saved).map(item => ({ id: item.id, label: String(item.label || item.model), providerId: item.providerId, model: item.model }));
   if (!providers.length) {
-    providers = [{ id: 'local', name: 'Local', baseUrl: legacyUrl, apiKey: legacyKey, headers: {}, sendSessionHeader: false }];
+    providers = [{ id: 'local', name: 'Local', baseUrl: legacyUrl, apiKey: legacyKey, headers: {}, sendSessionHeader: false, resolvedModels: [], resolvedAt: '' }];
     routes = [{ id: 'local-model', label: legacyModel, providerId: 'local', model: legacyModel }];
   }
   routes = routes.filter(route => providers.some(provider => provider.id === route.providerId));
@@ -98,6 +105,8 @@ export function publicLlm(saved = {}) {
       baseUrl: item.baseUrl,
       hasApiKey: Boolean(item.apiKey.trim()),
       models: dir.routes.filter(route => route.providerId === item.id).map(route => route.model),
+      resolvedModels: item.resolvedModels || [],
+      resolvedAt: item.resolvedAt || '',
       isDefault: item.id === (dir.providers.find(provider => provider.id === dir.routes.find(route => route.id === dir.activeRouteId)?.providerId) || dir.providers[0]).id,
       headerNames: Object.keys(item.headers || {}),
       sendSessionHeader: Boolean(item.sendSessionHeader),
@@ -154,7 +163,18 @@ export function applyLlm(next, input) {
       }
       const headers = Object.hasOwn(item, 'headers') ? mergeHeaders(prior?.headers || {}, item.headers) : (prior?.headers || {});
       const sendSessionHeader = Object.hasOwn(item, 'sendSessionHeader') ? item.sendSessionHeader === true : Boolean(prior?.sendSessionHeader);
-      return { id, name, baseUrl, apiKey, headers, sendSessionHeader };
+      const sameUrl = prior && prior.baseUrl === baseUrl;
+      const resolvedModels = Object.hasOwn(item, 'resolvedModels')
+        ? cleanModelList(item.resolvedModels)
+        : sameUrl
+          ? cleanModelList(prior.resolvedModels)
+          : [];
+      const resolvedAt = Object.hasOwn(item, 'resolvedAt')
+        ? String(item.resolvedAt || '')
+        : sameUrl
+          ? String(prior.resolvedAt || '')
+          : '';
+      return { id, name, baseUrl, apiKey, headers, sendSessionHeader, resolvedModels, resolvedAt };
     });
   }
 
@@ -236,6 +256,19 @@ export async function listProviderModels(saved, providerId) {
   const rows = Array.isArray(body.data) ? body.data : Array.isArray(body.models) ? body.models : [];
   const models = [...new Set(rows.map(row => (typeof row === 'string' ? row : row?.id || row?.name || row?.model)).filter(id => typeof id === 'string' && id.trim()))].slice(0, 200);
   return { providerId: provider.id, models };
+}
+
+export function recordResolvedModels(saved, providerId, models) {
+  const dir = llmDirectory(saved);
+  const resolvedAt = new Date().toISOString();
+  const clean = cleanModelList(models);
+  const providers = dir.providers.map(item =>
+    item.id === providerId ? { ...item, resolvedModels: clean, resolvedAt } : item
+  );
+  return {
+    next: { ...saved, llmProviders: providers, llmRoutes: dir.routes, activeRouteId: dir.activeRouteId, chatDock: dir.chatDock },
+    resolvedAt,
+  };
 }
 
 export function sessionRequired(route = {}) {

@@ -55,6 +55,11 @@ export async function handleWorkspaceRequest(req,ws,{authorized=false,preview=fa
       if(parts.length===1 && method==='POST')return jsonResponse(await ws.saveTemplate(await input(req)),201);
       if(parts.length===2 && method==='DELETE')return jsonResponse(await ws.deleteTemplate(parts[1]));
     }
+    if(parts[0]==='widgets') {
+      if(parts.length===1 && method==='GET')return jsonResponse(await ws.listWidgets());
+      if(parts.length===1 && method==='POST')return jsonResponse(await ws.saveWidget(await input(req)),201);
+      if(parts.length===2 && method==='DELETE')return jsonResponse(await ws.deleteWidget(parts[1]));
+    }
     if(parts[0]==='forgejo') {
       if(parts.length===2 && parts[1]==='repos' && method==='GET')return jsonResponse(await ws.forgejoRepos(query.get('q')||''));
       if(parts.length===2 && parts[1]==='repos' && method==='POST')return jsonResponse(await ws.createForgejoRepo(await input(req)),201);

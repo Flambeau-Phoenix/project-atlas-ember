@@ -843,6 +843,11 @@
   color: var(--forge-orange);
 }
 
+.forge-select-portal {
+  position: fixed;
+  z-index: 130;
+}
+
 .forge-select-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -855,6 +860,18 @@
   border: 1px solid var(--forge-border);
   background: var(--forge-graphite);
   box-shadow: var(--forge-shadow-overlay);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.forge-select-portal > .forge-select-menu {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  min-width: 0;
+  max-height: inherit;
 }
 
 .forge-select-option {
@@ -1265,7 +1282,7 @@
 }
 
 .forge-modal-card {
-  width: min(560px, 100%);
+  width: min(680px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
@@ -1277,8 +1294,14 @@
   outline: none;
 }
 
+.forge-modal-card:focus,
+.forge-modal-card:focus-visible {
+  outline: none !important;
+  box-shadow: var(--forge-shadow-overlay) !important;
+}
+
 .forge-modal-card[data-wide] {
-  width: min(780px, 100%);
+  width: min(920px, calc(100vw - 32px));
 }
 
 .forge-modal-head {
@@ -1286,7 +1309,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 14px;
+  padding: 20px 24px 16px;
   border-bottom: 1px solid var(--forge-steel);
   background: var(--forge-obsidian);
 }
@@ -1312,7 +1335,7 @@
 }
 
 .forge-modal-body {
-  padding: 18px 20px 20px;
+  padding: 20px 24px 24px;
   overflow: auto;
 }
 

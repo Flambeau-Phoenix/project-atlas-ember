@@ -6,3 +6,4 @@ export const GET = previewRequest;
 export const POST = previewRequest;
 export const PATCH = previewRequest;
 export const PUT = previewRequest;
+export const DELETE = previewRequest;

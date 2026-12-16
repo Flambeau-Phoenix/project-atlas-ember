@@ -20,18 +20,20 @@ Workspace & Projects:
   project-create --title NAME       Create a project (--id, --template, --remote, --description)
   templates                         List built-in and custom templates
   template-save --input FILE        Create/update a custom template from JSON
+  widgets                           List built-in and custom widget blueprints
+  widget-save --input FILE          Create/update a custom widget blueprint from JSON
   forgejo [--q QUERY]               List live Forgejo repositories
   hindsight                         List Hindsight memory banks
 
 Agent hub:
-  brief <project>                   Charter, active plan, latest handoff (--format json, --harness cursor|claude)
+  brief <project>                   Charter, active plan, latest handoff (--format json, --harness antigravity|cursor|claude)
   charter <project>                 Update purpose, function, strategy, repo path, status, or active plan
   scratch <project>                 List scratch notes, or save one with --title and --body
   scratch-promote <project> <id>    Copy a scratch note into an artifact (--kind)
   record <project> --title --gate   Record a gate: win, decision, commitment, or session
   handoff <project>                 Leave the next agent's handoff (--next, --blockers, --body)
   plan <project> <plan-id>          Read a plan, or set --phase and --status with --expected-revision
-  link <project> --repo DIR         Staple Ember into AGENTS.md (--harness cursor|claude|codex|generic)
+  link <project> --repo DIR         Staple Ember into AGENTS.md (--harness antigravity|cursor|claude|codex|generic|all)
   unlink --repo DIR                 Remove the Ember staple (--project, --harness)
 
 Artifacts & Architecture:
@@ -111,7 +113,7 @@ try {
   if (values.harness) { process.stdin.resume(); process.stdin.on('data', () => {}); }
 
   const commands = [
-    'projects', 'project-create', 'templates', 'template-save', 'forgejo', 'hindsight',
+    'projects', 'project-create', 'templates', 'template-save', 'widgets', 'widget-save', 'forgejo', 'hindsight',
     'brief', 'charter', 'scratch', 'scratch-promote', 'record', 'handoff', 'plan', 'link', 'unlink',
     'artifacts', 'read', 'create', 'write', 'graph', 'graph-write', 'context', 'events', 'restore',
     'scan', 'ignore', 'context-graph', 'git',
@@ -127,7 +129,7 @@ try {
     const projectId = cmd === 'link' ? project : (project || values.project);
     if (cmd === 'link' && !projectId) throw Error('Pass the Ember project id to link.');
     const harness = values.harness || (cmd === 'unlink' ? 'all' : 'generic');
-    if (!['cursor', 'claude', 'codex', 'generic', 'all'].includes(harness)) throw Error('Harness must be cursor, claude, codex, or generic.');
+    if (!['cursor', 'claude', 'codex', 'antigravity', 'generic', 'all'].includes(harness)) throw Error('Harness must be antigravity, cursor, claude, codex, generic, or all.');
     const repo = path.resolve(values.repo);
     if (cmd === 'unlink') {
       console.log(JSON.stringify(await unlinkRepo({ repo, projectId, harness: harness === 'generic' || harness === 'codex' ? 'all' : harness }), null, 2));
@@ -144,7 +146,7 @@ try {
     process.exit(0);
   }
 
-  const projectless = ['projects', 'project-create', 'templates', 'template-save', 'forgejo', 'hindsight'];
+  const projectless = ['projects', 'project-create', 'templates', 'template-save', 'widgets', 'widget-save', 'forgejo', 'hindsight'];
   if (!projectless.includes(cmd) && !project) throw Error(`Command '${cmd}' requires a project ID.`);
   if (['read', 'write', 'restore', 'scratch-promote'].includes(cmd) && !id) throw Error(`Command '${cmd}' requires an artifact, scratch, or event ID.`);
   if (cmd === 'plan' && !id) throw Error('Pass the plan artifact id.');
@@ -191,6 +193,11 @@ try {
     route = '/templates';
   } else if (cmd === 'template-save') {
     route = '/templates'; method = 'POST';
+    data = JSON.parse(await source());
+  } else if (cmd === 'widgets') {
+    route = '/widgets';
+  } else if (cmd === 'widget-save') {
+    route = '/widgets'; method = 'POST';
     data = JSON.parse(await source());
   } else if (cmd === 'forgejo') {
     route = '/forgejo/repos';
@@ -289,7 +296,8 @@ try {
     process.stdout.write(await response.text());
   } else if (cmd === 'brief' && values.harness) {
     const brief = await response.json();
-    process.stdout.write(`${JSON.stringify(harnessBrief(brief, values.harness === 'claude' ? 'claude' : 'cursor'))}\n`);
+    const h = values.harness === 'claude' ? 'claude' : values.harness === 'antigravity' ? 'antigravity' : 'cursor';
+    process.stdout.write(`${JSON.stringify(harnessBrief(brief, h))}\n`);
   } else {
     const result = await response.json();
     if (cmd === 'read' && values.format === 'markdown') {

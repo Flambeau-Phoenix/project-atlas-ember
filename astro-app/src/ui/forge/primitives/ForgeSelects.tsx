@@ -3,15 +3,77 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, FolderTree, Search, X } from 'lucide-react';
 import { forgeEase, springSnappy, useForgeEffects } from '../motion/forgeMotion';
+
+function PortalMenu({
+  open,
+  anchorRef,
+  menuRef,
+  minWidth = 210,
+  maxHeight = 280,
+  children,
+}: {
+  open: boolean;
+  anchorRef: RefObject<HTMLElement | null>;
+  menuRef: RefObject<HTMLDivElement | null>;
+  minWidth?: number;
+  maxHeight?: number;
+  children: ReactNode;
+}) {
+  const [box, setBox] = useState<CSSProperties | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') {
+      setBox(null);
+      return;
+    }
+    const update = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(Math.max(rect.width, minWidth), vw - 16);
+      const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+      const spaceBelow = vh - rect.bottom - 10;
+      const spaceAbove = rect.top - 10;
+      const flipUp = spaceBelow < Math.min(220, maxHeight) && spaceAbove > spaceBelow;
+      const avail = Math.max(120, Math.min(maxHeight, (flipUp ? spaceAbove : spaceBelow) - 6));
+      setBox(
+        flipUp
+          ? { position: 'fixed', left, bottom: vh - rect.top + 6, width, maxHeight: avail, zIndex: 130 }
+          : { position: 'fixed', left, top: rect.bottom + 6, width, maxHeight: avail, zIndex: 130 },
+      );
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open, anchorRef, minWidth, maxHeight]);
+
+  if (!open || !box || typeof document === 'undefined') return null;
+  return createPortal(
+    <div ref={menuRef} data-ember-forge-portal="" className="forge-select-portal" style={box}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
 
 /* ── Forge Glide Select ────────────────────────────────────────────────── */
 
@@ -44,6 +106,7 @@ export function ForgeGlideSelect({
   const [hovered, setHovered] = useState<number>(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const { reduced } = useForgeEffects();
 
@@ -54,7 +117,8 @@ export function ForgeGlideSelect({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
@@ -120,64 +184,66 @@ export function ForgeGlideSelect({
         />
       </button>
 
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            id={`${uid}-listbox`}
-            role="listbox"
-            aria-label={ariaLabel}
-            className="forge-select-menu"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
-            transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
-          >
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value;
-              const isActive = idx === activeIdx;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  data-active={isActive ? '' : undefined}
-                  className="forge-select-option"
-                  onMouseEnter={() => setHovered(idx)}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }}
-                >
-                  {isActive ? (
-                    <motion.span
-                      layoutId={`glide-${uid}`}
-                      className="forge-select-glide-pill"
-                      transition={reduced ? { duration: 0 } : springSnappy}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="forge-select-option-inner">
-                    {opt.icon ? <span className="forge-select-icon">{opt.icon}</span> : null}
-                    <span className="forge-select-option-copy">
-                      <strong>{opt.label}</strong>
-                      {opt.description ? <small>{opt.description}</small> : null}
+      <PortalMenu open={open} anchorRef={triggerRef} menuRef={menuRef} minWidth={180} maxHeight={280}>
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              id={`${uid}-listbox`}
+              role="listbox"
+              aria-label={ariaLabel}
+              className="forge-select-menu"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
+              transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
+            >
+              {options.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                const isActive = idx === activeIdx;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    data-active={isActive ? '' : undefined}
+                    className="forge-select-option"
+                    onMouseEnter={() => setHovered(idx)}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                    }}
+                  >
+                    {isActive ? (
+                      <motion.span
+                        layoutId={`glide-${uid}`}
+                        className="forge-select-glide-pill"
+                        transition={reduced ? { duration: 0 } : springSnappy}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="forge-select-option-inner">
+                      {opt.icon ? <span className="forge-select-icon">{opt.icon}</span> : null}
+                      <span className="forge-select-option-copy">
+                        <strong>{opt.label}</strong>
+                        {opt.description ? <small>{opt.description}</small> : null}
+                      </span>
+                      {opt.tag ? <span className="forge-chip-mini">{opt.tag}</span> : null}
+                      <Check
+                        size={14}
+                        className="forge-select-check"
+                        data-visible={isSelected ? '' : undefined}
+                        aria-hidden="true"
+                      />
                     </span>
-                    {opt.tag ? <span className="forge-chip-mini">{opt.tag}</span> : null}
-                    <Check
-                      size={14}
-                      className="forge-select-check"
-                      data-visible={isSelected ? '' : undefined}
-                      aria-hidden="true"
-                    />
-                  </span>
-                </button>
-              );
-            })}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+                  </button>
+                );
+              })}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </PortalMenu>
     </div>
   );
 }
@@ -203,6 +269,8 @@ export function ForgeCombobox({
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const uid = useId();
   const { reduced } = useForgeEffects();
@@ -219,7 +287,8 @@ export function ForgeCombobox({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
@@ -235,6 +304,7 @@ export function ForgeCombobox({
   return (
     <div ref={rootRef} className={`forge-select forge-combobox${className ? ` ${className}` : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         role="combobox"
         aria-haspopup="listbox"
@@ -259,88 +329,90 @@ export function ForgeCombobox({
         />
       </button>
 
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            id={`${uid}-combo`}
-            className="forge-select-menu forge-combobox-menu"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
-            transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
-          >
-            <div className="forge-combobox-search">
-              <Search size={13} aria-hidden="true" />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setCursor(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowDown' && filtered.length) {
-                    e.preventDefault();
-                    setCursor((c) => (c + 1) % filtered.length);
-                  } else if (e.key === 'ArrowUp' && filtered.length) {
-                    e.preventDefault();
-                    setCursor((c) => (c - 1 + filtered.length) % filtered.length);
-                  } else if (e.key === 'Enter' && filtered.length) {
-                    e.preventDefault();
-                    onChange(filtered[cursor % filtered.length].value);
-                    setOpen(false);
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setOpen(false);
-                  }
-                }}
-                placeholder={placeholder}
-                aria-label={placeholder}
-              />
-            </div>
-            <div role="listbox" className="forge-combobox-list">
-              {filtered.length ? (
-                filtered.map((opt, idx) => {
-                  const isSelected = opt.value === value;
-                  const isActive = idx === cursor;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      data-active={isActive ? '' : undefined}
-                      className="forge-select-option"
-                      onMouseEnter={() => setCursor(idx)}
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
-                    >
-                      <span className="forge-select-option-inner">
-                        {opt.icon ? <span className="forge-select-icon">{opt.icon}</span> : null}
-                        <span className="forge-select-option-copy">
-                          <strong>{opt.label}</strong>
-                          {opt.description ? <small>{opt.description}</small> : null}
+      <PortalMenu open={open} anchorRef={triggerRef} menuRef={menuRef} minWidth={240} maxHeight={320}>
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              id={`${uid}-combo`}
+              className="forge-select-menu forge-combobox-menu"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
+              transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
+            >
+              <div className="forge-combobox-search">
+                <Search size={13} aria-hidden="true" />
+                <input
+                  ref={inputRef}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setCursor(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' && filtered.length) {
+                      e.preventDefault();
+                      setCursor((c) => (c + 1) % filtered.length);
+                    } else if (e.key === 'ArrowUp' && filtered.length) {
+                      e.preventDefault();
+                      setCursor((c) => (c - 1 + filtered.length) % filtered.length);
+                    } else if (e.key === 'Enter' && filtered.length) {
+                      e.preventDefault();
+                      onChange(filtered[cursor % filtered.length].value);
+                      setOpen(false);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setOpen(false);
+                    }
+                  }}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                />
+              </div>
+              <div role="listbox" className="forge-combobox-list">
+                {filtered.length ? (
+                  filtered.map((opt, idx) => {
+                    const isSelected = opt.value === value;
+                    const isActive = idx === cursor;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-active={isActive ? '' : undefined}
+                        className="forge-select-option"
+                        onMouseEnter={() => setCursor(idx)}
+                        onClick={() => {
+                          onChange(opt.value);
+                          setOpen(false);
+                        }}
+                      >
+                        <span className="forge-select-option-inner">
+                          {opt.icon ? <span className="forge-select-icon">{opt.icon}</span> : null}
+                          <span className="forge-select-option-copy">
+                            <strong>{opt.label}</strong>
+                            {opt.description ? <small>{opt.description}</small> : null}
+                          </span>
+                          {opt.tag ? <span className="forge-chip-mini">{opt.tag}</span> : null}
+                          <Check
+                            size={14}
+                            className="forge-select-check"
+                            data-visible={isSelected ? '' : undefined}
+                            aria-hidden="true"
+                          />
                         </span>
-                        {opt.tag ? <span className="forge-chip-mini">{opt.tag}</span> : null}
-                        <Check
-                          size={14}
-                          className="forge-select-check"
-                          data-visible={isSelected ? '' : undefined}
-                          aria-hidden="true"
-                        />
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <p className="forge-select-empty">No matching types.</p>
-              )}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="forge-select-empty">No matching types.</p>
+                )}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </PortalMenu>
     </div>
   );
 }
@@ -373,6 +445,8 @@ export function ForgeTreeSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const treeUid = useId();
   const { reduced } = useForgeEffects();
@@ -413,7 +487,8 @@ export function ForgeTreeSelect({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
@@ -422,6 +497,7 @@ export function ForgeTreeSelect({
   return (
     <div ref={rootRef} className={`forge-select forge-combobox${className ? ` ${className}` : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         role="combobox"
         aria-haspopup="listbox"
@@ -450,84 +526,86 @@ export function ForgeTreeSelect({
         />
       </button>
 
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            className="forge-select-menu forge-combobox-menu"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
-            transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
-          >
-            <div className="forge-combobox-search">
-              <Search size={13} aria-hidden="true" />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setOpen(false);
-                  }
-                }}
-                placeholder="Filter parent hierarchy…"
-                aria-label="Filter parent hierarchy"
-              />
-            </div>
-            <div id={`${treeUid}-tree`} role="listbox" className="forge-combobox-list">
-              <button
-                type="button"
-                role="option"
-                aria-selected={value === ''}
-                data-active={value === '' ? '' : undefined}
-                className="forge-select-option"
-                onClick={() => {
-                  onChange('');
-                  setOpen(false);
-                }}
-              >
-                <span className="forge-select-option-inner">
-                  <span className="forge-select-icon"><FolderTree size={14} /></span>
-                  <span className="forge-select-option-copy">
-                    <strong>{rootLabel}</strong>
-                    <small>Top-level project directory</small>
-                  </span>
-                  <Check size={14} className="forge-select-check" data-visible={value === '' ? '' : undefined} />
-                </span>
-              </button>
-
-              {filtered.map((node) => {
-                const isSelected = node.id === value;
-                return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    data-active={isSelected ? '' : undefined}
-                    className="forge-select-option"
-                    style={{ paddingLeft: `${10 + Math.min(node.depth, 4) * 14}px` }}
-                    onClick={() => {
-                      onChange(node.id);
+      <PortalMenu open={open} anchorRef={triggerRef} menuRef={menuRef} minWidth={240} maxHeight={320}>
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              className="forge-select-menu forge-combobox-menu"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
+              transition={{ duration: reduced ? 0.08 : 0.16, ease: forgeEase }}
+            >
+              <div className="forge-combobox-search">
+                <Search size={13} aria-hidden="true" />
+                <input
+                  ref={inputRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
                       setOpen(false);
-                    }}
-                  >
-                    <span className="forge-select-option-inner">
-                      {node.icon ? <span className="forge-select-icon">{node.icon}</span> : null}
-                      <span className="forge-select-option-copy">
-                        <strong>{node.title}</strong>
-                        <small>{node.kindLabel}</small>
-                      </span>
-                      <Check size={14} className="forge-select-check" data-visible={isSelected ? '' : undefined} />
+                    }
+                  }}
+                  placeholder="Filter parent hierarchy…"
+                  aria-label="Filter parent hierarchy"
+                />
+              </div>
+              <div id={`${treeUid}-tree`} role="listbox" className="forge-combobox-list">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={value === ''}
+                  data-active={value === '' ? '' : undefined}
+                  className="forge-select-option"
+                  onClick={() => {
+                    onChange('');
+                    setOpen(false);
+                  }}
+                >
+                  <span className="forge-select-option-inner">
+                    <span className="forge-select-icon"><FolderTree size={14} /></span>
+                    <span className="forge-select-option-copy">
+                      <strong>{rootLabel}</strong>
+                      <small>Top-level project directory</small>
                     </span>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+                    <Check size={14} className="forge-select-check" data-visible={value === '' ? '' : undefined} />
+                  </span>
+                </button>
+
+                {filtered.map((node) => {
+                  const isSelected = node.id === value;
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      data-active={isSelected ? '' : undefined}
+                      className="forge-select-option"
+                      style={{ paddingLeft: `${10 + Math.min(node.depth, 4) * 14}px` }}
+                      onClick={() => {
+                        onChange(node.id);
+                        setOpen(false);
+                      }}
+                    >
+                      <span className="forge-select-option-inner">
+                        {node.icon ? <span className="forge-select-icon">{node.icon}</span> : null}
+                        <span className="forge-select-option-copy">
+                          <strong>{node.title}</strong>
+                          <small>{node.kindLabel}</small>
+                        </span>
+                        <Check size={14} className="forge-select-check" data-visible={isSelected ? '' : undefined} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </PortalMenu>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,13 +14,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { forgeEase, useForgeEffects } from '../motion/forgeMotion';
 
 interface TooltipGroupContextValue {
-  warm: boolean;
+  isWarm: () => boolean;
   markOpen: () => void;
   markClose: () => void;
 }
 
 const TooltipGroupContext = createContext<TooltipGroupContextValue>({
-  warm: false,
+  isWarm: () => false,
   markOpen: () => {},
   markClose: () => {},
 });
@@ -27,6 +28,7 @@ const TooltipGroupContext = createContext<TooltipGroupContextValue>({
 /**
  * Shared warm-delay provider inspired by React Bits Warm Tooltip.
  * Once a tooltip opens in the group, adjacent tooltips appear immediately while moving across a toolbar or dock.
+ * Uses a ref so hovering tooltips never triggers whole-app re-renders.
  */
 export function ForgeTooltipProvider({
   children,
@@ -35,21 +37,27 @@ export function ForgeTooltipProvider({
   children: ReactNode;
   cooldownMs?: number;
 }) {
-  const [warm, setWarm] = useState(false);
+  const warmRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isWarm = useCallback(() => warmRef.current, []);
 
   const markOpen = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    setWarm(true);
+    warmRef.current = true;
   }, []);
 
   const markClose = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setWarm(false), cooldownMs);
+    timerRef.current = setTimeout(() => {
+      warmRef.current = false;
+    }, cooldownMs);
   }, [cooldownMs]);
 
+  const value = useMemo(() => ({ isWarm, markOpen, markClose }), [isWarm, markOpen, markClose]);
+
   return (
-    <TooltipGroupContext.Provider value={{ warm, markOpen, markClose }}>
+    <TooltipGroupContext.Provider value={value}>
       {children}
     </TooltipGroupContext.Provider>
   );
@@ -68,7 +76,7 @@ export function ForgeWarmTooltip({
   children: ReactNode;
   delayMs?: number;
 }) {
-  const { warm, markOpen, markClose } = useContext(TooltipGroupContext);
+  const { isWarm, markOpen, markClose } = useContext(TooltipGroupContext);
   const { reduced } = useForgeEffects();
   const [open, setOpen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,7 +84,7 @@ export function ForgeWarmTooltip({
 
   function enter() {
     if (timerRef.current) clearTimeout(timerRef.current);
-    const wait = warm ? 20 : delayMs;
+    const wait = isWarm() ? 20 : delayMs;
     timerRef.current = setTimeout(() => {
       setOpen(true);
       markOpen();

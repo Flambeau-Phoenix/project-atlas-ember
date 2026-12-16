@@ -7,7 +7,7 @@ import { briefProject, updateCharter as writeCharter, listScratch, putScratch, d
 import { fileExt, fileLimit, formats, inspectBytes, renderPdfPage } from './office.mjs';
 import { bootRepository, cleanRemote, gitAction, repository } from './git.mjs';
 import { runAgentChat } from './chat.mjs';
-import { applyLlm, listProviderModels, publicLlm, resolveRoute, sessionRequired } from './llm.mjs';
+import { applyLlm, listProviderModels, publicLlm, recordResolvedModels, resolveRoute, sessionRequired } from './llm.mjs';
 import { createThread, deleteThread, listThreads, readThread, saveThread } from './threads.mjs';
 import { forgetFact, memoryBrief, readMemory, rememberFact, reviseFact } from './memory.mjs';
 import { publicMcp, saveMcpConfig } from './mcp-client.mjs';
@@ -16,6 +16,7 @@ import { cleanForgejoUrl, createForgejoRepo, DEFAULT_FORGEJO_URL, DEFAULT_HUB_UR
 import { createHindsightBank, DEFAULT_HINDSIGHT_API_URL, DEFAULT_HINDSIGHT_UI_URL, listHindsightBanks } from './hindsight.mjs';
 import { buildIgnoreContent, generateContextGraph, scanDirectory } from './scanner.mjs';
 import { BUILT_IN_TEMPLATES, validateTemplate } from './templates.mjs';
+import { BUILT_IN_WIDGET_BLUEPRINTS, validateWidgetBlueprint } from './widgets.mjs';
 
 const docLimit=768*1024;
 const projectLimit=48000;
@@ -81,8 +82,7 @@ export class Workspace {
           await fs.rename(marker,projDir);
         } finally { await fs.rm(marker,{recursive:true,force:true}).catch(()=>{}); }
         const atlas=path.join(projDir,'atlas-platform');
-        const tide=path.join(projDir,'tide-toolkit');
-        for(const p of [atlas,tide]) if(await entry(p)) await bootRepository(p,true).catch(()=>{});
+        if(await entry(atlas)) await bootRepository(atlas,true).catch(()=>{});
       } else await directory(projDir,true);
     },true);
   }
@@ -222,6 +222,40 @@ export class Workspace {
       const list=Array.isArray(saved)?saved:[];
       const next=list.filter(t=>t?.id!==id);
       if(next.length===list.length) throw new Problem(404,'Custom template not found.');
+      await write(file,json(next));
+      return {deleted:id};
+    });
+  }
+  async listWidgets() {
+    await this.init();
+    const saved=await readJson(path.join(await directory(path.join(this.root,'.ember')),'widgets.json'),400000,false);
+    const custom=Array.isArray(saved)?saved.filter(w=>w&&typeof w==='object'&&!w.builtIn):[];
+    return [...BUILT_IN_WIDGET_BLUEPRINTS,...custom];
+  }
+  async saveWidget(input) {
+    return this.transaction(async()=>{
+      const id=input.id?String(input.id).trim():slug(input.name);
+      if(BUILT_IN_WIDGET_BLUEPRINTS.some(w=>w.id===id)) throw new Problem(409,'Built-in widgets cannot be overwritten. Use a new widget ID.');
+      const bp=validateWidgetBlueprint({...input,id,builtIn:false});
+      const dir=await directory(path.join(this.root,'.ember'));
+      const file=path.join(dir,'widgets.json');
+      const saved=await readJson(file,400000,false);
+      const list=Array.isArray(saved)?saved.filter(w=>w&&w.id!==bp.id):[];
+      list.push(bp);
+      await write(file,json(list));
+      return bp;
+    });
+  }
+  async deleteWidget(id) {
+    checked(ident,id);
+    if(BUILT_IN_WIDGET_BLUEPRINTS.some(w=>w.id===id)) throw new Problem(403,'Built-in widgets cannot be deleted.');
+    return this.transaction(async()=>{
+      const dir=await directory(path.join(this.root,'.ember'));
+      const file=path.join(dir,'widgets.json');
+      const saved=await readJson(file,400000,false);
+      const list=Array.isArray(saved)?saved:[];
+      const next=list.filter(w=>w?.id!==id);
+      if(next.length===list.length) throw new Problem(404,'Custom widget not found.');
       await write(file,json(next));
       return {deleted:id};
     });
@@ -645,7 +679,7 @@ export class Workspace {
     if(htmlUrl) {
       const overview=await this.read(project.id,'overview').catch(()=>null);
       if(overview) {
-        const body=`# ${project.title}\n\nLinked to Forgejo repository **${fullName}**.\n\n- **Forgejo:** ${htmlUrl}\n- **Git Remote (\`origin\`):** \`${remote}\`\n- **Code Review (Mira):** Comment \`@Flambeau review\` on any open PR.\n\n## Notes\n\n`;
+        const body=`# ${project.title}\n\nLinked to Forgejo repository **${fullName}**.\n\n- **Forgejo:** ${htmlUrl}\n- **Git Remote (\`origin\`):** \`${remote}\`\n\n## Notes\n\n`;
         await this.saveArtifact(project.id,'overview',{body,expectedRevision:overview.meta.revision,expectedEtag:overview.etag,actor:'Forgejo'}).catch(()=>{});
       }
     }
@@ -797,7 +831,17 @@ export class Workspace {
     if(!this.local) throw new Problem(403,'Listing models requires local mode.');
     const providerId=typeof input.providerId==='string'?input.providerId:'';
     if(!providerId) throw new Problem(422,'Choose a provider before resolving models.');
-    return listProviderModels(await this.readRawSettings(), providerId);
+    const raw=await this.readRawSettings();
+    const result=await listProviderModels(raw, providerId);
+    let resolvedAt='';
+    await this.transaction(async()=>{
+      const dir=await directory(path.join(this.root,'.ember'));
+      const latest=await this.readRawSettings();
+      const recorded=recordResolvedModels(latest, result.providerId, result.models);
+      resolvedAt=recorded.resolvedAt;
+      await write(path.join(dir,'settings.json'),json(recorded.next));
+    });
+    return { ...result, resolvedAt };
   }
   async brief(projectId) { return briefProject(this, projectId); }
   async updateCharter(projectId, input) { return writeCharter(this, projectId, input); }

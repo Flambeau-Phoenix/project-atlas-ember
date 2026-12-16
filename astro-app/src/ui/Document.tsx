@@ -12,15 +12,16 @@ import {
   ChevronRight,
   Code2,
   Copy,
+  Eye,
   FileText,
+  FolderOpen,
   History,
   Link2,
-  ListTodo,
   Network,
   PanelRightClose,
+  Pencil,
   Plus,
   SlidersHorizontal,
-  Table2,
 } from 'lucide-react';
 import {
   artifactKinds,
@@ -34,11 +35,15 @@ import {
   type Status,
 } from '../../../packages/core-schema-and-agent-bridge/types';
 import { GraphCanvas, type Selection } from './Architecture';
+import { CanvasEditor } from './CanvasEditor';
+import { FONT_FAMILIES, parseCanvasDocument, serializeCanvasDocument } from './canvasCodec';
+import { applyFormatToTextarea, EditorToolbar, type FormatCommand } from './EditorToolbar';
+import { LiveMarkdownEditor, type LiveEditorHandle } from './LiveMarkdownEditor';
+import { getSuggestedDocs, type SuggestedDocPreset } from './SuggestedDocs';
 import {
   ForgeAnimatedList,
   ForgeChipInput,
   ForgeCombobox,
-  ForgeDynamicToolbar,
   ForgeGlideSelect,
   ForgeRubberSegment,
   ForgeScrubField,
@@ -110,7 +115,7 @@ const headingSlug = (title: string) =>
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-');
 
-export type ViewMode = 'edit' | 'split' | 'preview';
+export type ViewMode = 'canvas' | 'source' | 'split' | 'preview';
 
 function CodeBlock({ children }: { children?: ReactNode }) {
   const [copied, setCopied] = useState(false);
@@ -150,7 +155,10 @@ export function DocumentView({
   onOpenCanvas,
   onSelectCanvas,
   onFile,
+  onCreateChild,
+  onChangeMode,
   seek,
+  widgetVersion = 0,
 }: {
   doc: DocumentRecord;
   body: string;
@@ -163,13 +171,26 @@ export function DocumentView({
   onOpenCanvas: () => void;
   onSelectCanvas: (s: Selection) => void;
   onFile: (asset: Asset, owner?: string) => void;
+  onCreateChild?: (parentId: string) => void;
+  onChangeMode?: (mode: ViewMode) => void;
   seek: { anchor: string; tick: number } | null;
+  widgetVersion?: number;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const article = useRef<HTMLElement>(null);
+  const previewLiveRef = useRef<LiveEditorHandle>(null);
   const [cursor, setCursor] = useState(-1);
   const [linkIndex, setLinkIndex] = useState(0);
   const [readingWidth, setReadingWidth] = useState(820);
+  const [staticPreview, setStaticPreview] = useState(false);
+  const parsedDoc = useMemo(() => parseCanvasDocument(body), [body]);
+  const docTypographyStyle = useMemo(
+    () => ({
+      fontFamily: FONT_FAMILIES[parsedDoc.style.font].css,
+      fontSize: `${parsedDoc.style.size}px`,
+    }),
+    [parsedDoc.style.font, parsedDoc.style.size],
+  );
 
   const at = cursor < 0 ? null : body.slice(0, cursor).match(/\[\[([^\]\n|]{0,80})$/);
   const references = useMemo(
@@ -197,21 +218,18 @@ export function DocumentView({
     });
   }
 
-  function insertSnippet(snippet: string) {
-    const el = input.current;
-    if (!el) {
-      onEdit(`${body}${body.endsWith('\n') || !body ? '' : '\n'}${snippet}`);
-      return;
-    }
-    const start = el.selectionStart ?? body.length;
-    const end = el.selectionEnd ?? start;
-    const next = body.slice(0, start) + snippet + body.slice(end);
-    onEdit(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + snippet.length;
-      el.setSelectionRange(pos, pos);
-    });
+  function handleFormat(cmd: FormatCommand) {
+    applyFormatToTextarea(input.current, body, cmd, onEdit);
+  }
+
+  function handleStyleChange(nextStyle: typeof parsedDoc.style) {
+    onEdit(
+      serializeCanvasDocument({
+        style: nextStyle,
+        narrative: parsedDoc.narrative,
+        widgets: parsedDoc.widgets,
+      }),
+    );
   }
 
   useEffect(() => {
@@ -309,9 +327,92 @@ export function DocumentView({
     );
   }
 
+  if (doc.meta.kind === 'folder' && mode === 'canvas') {
+    const children = artifacts.filter((a) => a.parentId === doc.meta.id);
+    return (
+      <div className="preview-scroll">
+        <div className="forge-folder-stage">
+          <header className="doc-hero">
+            <div className="forge-row-between">
+              <div className="doc-kicker">
+                <span className="eyebrow">
+                  <FolderOpen size={15} /> FOLDER
+                </span>
+                <span className="revision mono">{children.length} ITEMS</span>
+              </div>
+              <div className="forge-row" style={{ gap: 8 }}>
+                {onChangeMode ? (
+                  <ForgeSpecularButton variant="ghost" size="sm" icon={<Code2 size={13} />} onClick={() => onChangeMode('source')}>
+                    Edit folder notes
+                  </ForgeSpecularButton>
+                ) : null}
+                {onCreateChild ? (
+                  <ForgeSpecularButton variant="primary" size="sm" icon={<Plus size={13} />} onClick={() => onCreateChild(doc.meta.id)}>
+                    New artifact here
+                  </ForgeSpecularButton>
+                ) : null}
+              </div>
+            </div>
+            <h1>{doc.meta.title}</h1>
+            {doc.meta.summary ? <p>{doc.meta.summary}</p> : null}
+          </header>
+
+          {children.length ? (
+            <div className="forge-folder-grid">
+              {children.map((child) => {
+                const Icon = kindIcons[child.kind];
+                return (
+                  <button key={child.id} type="button" className="forge-folder-card" onClick={() => onJump(child.id)}>
+                    <div className="forge-row-between">
+                      <span className="forge-kicker">
+                        <Icon size={12} /> {kindLabels[child.kind].toUpperCase()}
+                      </span>
+                      <Pill status={child.status} />
+                    </div>
+                    <strong>{child.title}</strong>
+                    <small>{child.summary || child.id}</small>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <Blank
+              title="This folder is empty"
+              description="Add a note, design doc, spec, or blank canvas inside this folder."
+              icon={<FolderOpen size={22} />}
+            >
+              {onCreateChild ? (
+                <ForgeSpecularButton variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => onCreateChild(doc.meta.id)}>
+                  New artifact in {doc.meta.title}
+                </ForgeSpecularButton>
+              ) : null}
+            </Blank>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'canvas') {
+    return (
+      <CanvasEditor
+        doc={doc}
+        body={body}
+        references={references}
+        graph={graph}
+        selection={selection}
+        onEdit={onEdit}
+        onJump={onJump}
+        onOpenCanvas={onOpenCanvas}
+        onSelectCanvas={onSelectCanvas}
+        widgetVersion={widgetVersion}
+      />
+    );
+  }
+
   return (
     <div className={`document-content mode-${mode}`}>
-      {mode !== 'preview' ? (
+      {mode === 'source' || mode === 'split' ? (
         <section className="editor-pane">
           <header>
             <span>
@@ -319,10 +420,19 @@ export function DocumentView({
             </span>
             <span className="mono muted">{doc.meta.file}</span>
           </header>
+
+          <EditorToolbar
+            style={parsedDoc.style}
+            onStyleChange={handleStyleChange}
+            onFormat={handleFormat}
+            references={references}
+          />
+
           <div className="editor-area">
             <textarea
               ref={input}
               value={body}
+              style={parsedDoc.style.font !== 'sans' || parsedDoc.style.size !== 14 ? docTypographyStyle : undefined}
               aria-label="Markdown source"
               spellCheck={false}
               onBlur={() => setTimeout(() => setCursor(-1), 160)}
@@ -333,6 +443,16 @@ export function DocumentView({
               }}
               onClick={(e) => setCursor(e.currentTarget.selectionStart)}
               onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+                  e.preventDefault();
+                  handleFormat({ kind: 'wrap', before: '**', after: '**', placeholder: 'bold text' });
+                  return;
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
+                  e.preventDefault();
+                  handleFormat({ kind: 'wrap', before: '*', after: '*', placeholder: 'italic text' });
+                  return;
+                }
                 if (!suggestions.length) return;
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -345,61 +465,6 @@ export function DocumentView({
                   e.stopPropagation();
                 }
               }}
-            />
-          </div>
-
-          <div className="forge-floating-editor-bar" style={{ position: 'relative', bottom: 'auto', padding: '8px 12px' }}>
-            <ForgeDynamicToolbar
-              ariaLabel="Markdown quick actions"
-              actions={[
-                {
-                  id: 'heading',
-                  label: 'Heading',
-                  icon: <FileText size={13} />,
-                  onClick: () => insertSnippet('\n## Section\n'),
-                },
-                {
-                  id: 'checklist',
-                  label: 'Checklist',
-                  icon: <ListTodo size={13} />,
-                  onClick: () => insertSnippet('\n- [ ] '),
-                },
-                {
-                  id: 'table',
-                  label: 'Table',
-                  icon: <Table2 size={13} />,
-                  onClick: () => insertSnippet('\n| Column | Value |\n|---|---|\n| Item | Detail |\n'),
-                },
-                {
-                  id: 'code',
-                  label: 'Code',
-                  icon: <Code2 size={13} />,
-                  onClick: () => insertSnippet('\n```\n\n```\n'),
-                },
-                {
-                  id: 'link',
-                  label: 'Insert [[Link]]',
-                  shortcut: '[[',
-                  icon: <Link2 size={13} />,
-                  panel: (close) => (
-                    <div className="forge-row" style={{ gap: 6 }}>
-                      {references.slice(0, 4).map((refItem) => (
-                        <ForgeSpecularButton
-                          key={refItem.id}
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            insertSnippet(`[[${refItem.id}]]`);
-                            close();
-                          }}
-                        >
-                          {refItem.title}
-                        </ForgeSpecularButton>
-                      ))}
-                    </div>
-                  ),
-                },
-              ]}
             />
           </div>
 
@@ -430,88 +495,134 @@ export function DocumentView({
               {body.split('\n').length} lines · {body.length.toLocaleString('en-US')} characters
             </span>
             <span>
-              Type <kbd>[[</kbd> to link
+              Type <kbd>[[</kbd> to link · <kbd>Ctrl B</kbd> bold · <kbd>Ctrl I</kbd> italic
             </span>
           </footer>
         </section>
       ) : null}
 
-      {mode !== 'edit' ? (
-        <div className="preview-scroll">
-          <article className="document-article" ref={article} style={{ maxWidth: readingWidth }}>
-            <header className="doc-hero">
-              <div className="forge-row-between">
-                <div className="doc-kicker">
-                  <span className="eyebrow">
-                    <FileText size={15} />
-                    {kindLabels[doc.meta.kind].toUpperCase()}
-                  </span>
-                  <span className="revision mono">REV {String(doc.meta.revision).padStart(2, '0')}</span>
+      {mode === 'split' || mode === 'preview' ? (
+        <div className="forge-preview-live-shell">
+          {mode === 'preview' ? (
+            <EditorToolbar
+              style={parsedDoc.style}
+              onStyleChange={handleStyleChange}
+              onFormat={(cmd) => {
+                setStaticPreview(false);
+                previewLiveRef.current?.applyFormat(cmd);
+              }}
+              references={references}
+            />
+          ) : null}
+          <div className="preview-scroll">
+            <article className="document-article" ref={article} style={{ maxWidth: readingWidth }}>
+              <header className="doc-hero">
+                <div className="forge-row-between">
+                  <div className="doc-kicker">
+                    <span className="eyebrow">
+                      <FileText size={15} />
+                      {kindLabels[doc.meta.kind].toUpperCase()}
+                    </span>
+                    <span className="revision mono">REV {String(doc.meta.revision).padStart(2, '0')}</span>
+                  </div>
+                  <div className="forge-row" style={{ gap: 8, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className={`forge-ed-pill${!staticPreview ? ' is-active' : ''}`}
+                      onClick={() => setStaticPreview((v) => !v)}
+                      title={staticPreview ? 'Switch to live direct preview editing' : 'Switch to static read-only preview'}
+                    >
+                      {staticPreview ? <Pencil size={12} /> : <Eye size={12} />}
+                      <span>{staticPreview ? 'Live Edit' : 'Read Only'}</span>
+                    </button>
+                    <ForgeScrubField
+                      label="Width"
+                      value={readingWidth}
+                      onChange={setReadingWidth}
+                      min={620}
+                      max={1080}
+                      step={20}
+                      unit="px"
+                    />
+                  </div>
                 </div>
-                <ForgeScrubField
-                  label="Width"
-                  value={readingWidth}
-                  onChange={setReadingWidth}
-                  min={620}
-                  max={1080}
-                  step={20}
-                  unit="px"
-                />
-              </div>
-              <h1 id={headingSlug(doc.meta.title)}>{doc.meta.title}</h1>
-              {doc.meta.summary ? <p>{doc.meta.summary}</p> : null}
-              <div className="doc-tags">
-                <Pill status={doc.meta.status} />
-                {doc.meta.labels.map((label) => (
-                  <LabelTag key={label} label={label} />
-                ))}
-              </div>
-            </header>
+                <h1 id={headingSlug(doc.meta.title)}>{doc.meta.title}</h1>
+                {doc.meta.summary ? <p>{doc.meta.summary}</p> : null}
+                <div className="doc-tags">
+                  <Pill status={doc.meta.status} />
+                  {doc.meta.labels.map((label) => (
+                    <LabelTag key={label} label={label} />
+                  ))}
+                </div>
+              </header>
 
-            {chunks.map((text, i) => (
-              <div key={i} className="document-chunk">
-                {i > 0 && graph ? (
-                  <GraphCanvas graph={graph} selection={selection} onSelect={onSelectCanvas} onOpen={onOpenCanvas} />
-                ) : null}
-                <div className="markdown-body">
-                  <Markdown
-                    remarkPlugins={[remarkGfm, wiki]}
-                    skipHtml
-                    urlTransform={(url) =>
-                      url.startsWith('ember-ref:') || url.startsWith('asset:') ? url : defaultUrlTransform(url)
-                    }
-                    components={{
-                      h1: ({ children }) => <h1 id={headingId(children)}>{children}</h1>,
-                      h2: ({ children }) => <h2 id={headingId(children)}>{children}</h2>,
-                      h3: ({ children }) => <h3 id={headingId(children)}>{children}</h3>,
-                      h4: ({ children }) => <h4 id={headingId(children)}>{children}</h4>,
-                      h5: ({ children }) => <h5 id={headingId(children)}>{children}</h5>,
-                      h6: ({ children }) => <h6 id={headingId(children)}>{children}</h6>,
-                      a: ({ href = '', children }) => safeLink(href, children),
-                      pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-                      img: ({ src, alt }) => {
-                        const a = doc.meta.assets?.find((f) =>
-                          [f.file, f.name, `asset:${f.id}`].includes(typeof src === 'string' ? src : ''),
-                        );
-                        return a?.type.startsWith('image/') ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={assetApi(doc.meta.projectId, a, 'inline')} alt={alt || a.name} loading="lazy" />
-                        ) : (
-                          <span className="muted">{alt || 'Image'} (attach the file to show a local preview)</span>
-                        );
-                      },
-                      table: ({ children }) => (
-                        <div className="markdown-table">
-                          <table>{children}</table>
-                        </div>
-                      ),
-                    }}
-                  >
-                    {text}
-                  </Markdown>
-                </div>
-              </div>
-            ))}
+              {!staticPreview ? (
+                <LiveMarkdownEditor
+                  ref={previewLiveRef}
+                  value={parsedDoc.narrative}
+                  style={docTypographyStyle}
+                  references={references}
+                  graph={graph}
+                  selection={selection}
+                  onChange={(nextNarrative) =>
+                    onEdit(
+                      serializeCanvasDocument({
+                        style: parsedDoc.style,
+                        narrative: nextNarrative,
+                        widgets: parsedDoc.widgets,
+                      }),
+                    )
+                  }
+                  onJump={onJump}
+                  onOpenCanvas={onOpenCanvas}
+                  onSelectCanvas={onSelectCanvas}
+                />
+              ) : (
+                chunks.map((text, i) => (
+                  <div key={i} className="document-chunk">
+                    {i > 0 && graph ? (
+                      <GraphCanvas graph={graph} selection={selection} onSelect={onSelectCanvas} onOpen={onOpenCanvas} />
+                    ) : null}
+                    <div className="markdown-body" style={docTypographyStyle}>
+                      <Markdown
+                        remarkPlugins={[remarkGfm, wiki]}
+                        skipHtml
+                        urlTransform={(url) =>
+                          url.startsWith('ember-ref:') || url.startsWith('asset:') ? url : defaultUrlTransform(url)
+                        }
+                        components={{
+                          h1: ({ children }) => <h1 id={headingId(children)}>{children}</h1>,
+                          h2: ({ children }) => <h2 id={headingId(children)}>{children}</h2>,
+                          h3: ({ children }) => <h3 id={headingId(children)}>{children}</h3>,
+                          h4: ({ children }) => <h4 id={headingId(children)}>{children}</h4>,
+                          h5: ({ children }) => <h5 id={headingId(children)}>{children}</h5>,
+                          h6: ({ children }) => <h6 id={headingId(children)}>{children}</h6>,
+                          a: ({ href = '', children }) => safeLink(href, children),
+                          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+                          img: ({ src, alt }) => {
+                            const a = doc.meta.assets?.find((f) =>
+                              [f.file, f.name, `asset:${f.id}`].includes(typeof src === 'string' ? src : ''),
+                            );
+                            return a?.type.startsWith('image/') ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={assetApi(doc.meta.projectId, a, 'inline')} alt={alt || a.name} loading="lazy" />
+                            ) : (
+                              <span className="muted">{alt || 'Image'} (attach the file to show a local preview)</span>
+                            );
+                          },
+                          table: ({ children }) => (
+                            <div className="markdown-table">
+                              <table>{children}</table>
+                            </div>
+                          ),
+                        }}
+                      >
+                        {text}
+                      </Markdown>
+                    </div>
+                  </div>
+                ))
+              )}
 
             {Boolean(doc.meta.assets?.length) ? (
               <section className="doc-attachments">
@@ -531,8 +642,9 @@ export function DocumentView({
               </section>
             ) : null}
 
-            {!raw.trim() ? <p className="muted">This artifact has no Markdown body yet.</p> : null}
+            {staticPreview && !raw.trim() ? <p className="muted">This artifact has no Markdown body yet.</p> : null}
           </article>
+        </div>
         </div>
       ) : null}
     </div>
@@ -989,20 +1101,68 @@ export function MetadataDialog({
   );
 }
 
-export function NoDocument({ onNew, hasProject }: { onNew: () => void; hasProject: boolean }) {
+export function NoDocument({
+  onNew,
+  hasProject,
+  artifacts = [],
+  onCreatePreset,
+}: {
+  onNew: () => void;
+  hasProject: boolean;
+  artifacts?: Artifact[];
+  onCreatePreset?: (preset: SuggestedDocPreset) => void;
+}) {
+  if (!hasProject) {
+    return (
+      <Blank
+        title="Create or open a project"
+        description="Projects and artifacts are stored as ordinary files in your local workspace."
+        icon={<BookOpen size={23} />}
+      >
+        <ForgeSpecularButton variant="primary" icon={<Plus size={15} />} onClick={onNew}>
+          New project
+        </ForgeSpecularButton>
+      </Blank>
+    );
+  }
+
+  const { primary, all } = getSuggestedDocs(artifacts);
+  const PrimaryIcon = primary.icon;
+
   return (
-    <Blank
-      title={hasProject ? 'No artifact open' : 'Create or open a project'}
-      description={
-        hasProject
-          ? 'Choose an artifact from the explorer or create a new Markdown artifact.'
-          : 'Projects and artifacts are stored as ordinary files in your local workspace.'
-      }
-      icon={<BookOpen size={23} />}
-    >
-      <ForgeSpecularButton variant="primary" icon={<Plus size={15} />} onClick={onNew}>
-        {hasProject ? 'New artifact' : 'New project'}
-      </ForgeSpecularButton>
-    </Blank>
+    <div className="forge-empty-workspace">
+      <div className="forge-empty-hero">
+        <span className="forge-kicker">SUGGESTED NEXT ARTIFACT</span>
+        <h2>{primary.title}</h2>
+        <p>{primary.reason}</p>
+        <div className="forge-row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+          {onCreatePreset ? (
+            <ForgeSpecularButton variant="primary" icon={<PrimaryIcon size={15} />} onClick={() => onCreatePreset(primary)}>
+              Create {primary.title}
+            </ForgeSpecularButton>
+          ) : null}
+          <ForgeSpecularButton variant="secondary" icon={<Plus size={15} />} onClick={onNew}>
+            Custom artifact
+          </ForgeSpecularButton>
+        </div>
+      </div>
+
+      {onCreatePreset && all.length > 1 ? (
+        <div className="forge-suggest-grid">
+          {all.map((preset) => {
+            const Icon = preset.icon;
+            return (
+              <button key={preset.id} type="button" className="forge-folder-card" onClick={() => onCreatePreset(preset)}>
+                <span className="forge-kicker">
+                  <Icon size={12} /> {preset.isBlankCanvas ? 'WHITEBOARD' : kindLabels[preset.kind].toUpperCase()}
+                </span>
+                <strong>{preset.title}</strong>
+                <small>{preset.summary}</small>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
   );
 }

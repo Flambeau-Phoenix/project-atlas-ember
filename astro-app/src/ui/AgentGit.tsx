@@ -394,7 +394,7 @@ export function AgentGitView({
           onNotify={onNotify}
           local={local}
           forgejoRepos={forgejoRepos || []}
-          forgejoUrl={forgejoUrl || 'http://192.168.1.230:8105'}
+          forgejoUrl={forgejoUrl || ''}
         />
       )}
 
@@ -832,7 +832,7 @@ function GitPanel({
               <input
                 className="forge-input"
                 name="forgejoUrl"
-                placeholder="http://192.168.1.230:8105"
+                placeholder="https://forge.example.com"
                 defaultValue={git?.endpoint || forgejoUrl}
                 disabled={!local}
               />

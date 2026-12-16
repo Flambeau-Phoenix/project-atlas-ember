@@ -1,7 +1,7 @@
 import { Problem } from './schema.mjs';
 
-export const DEFAULT_FORGEJO_URL = 'http://192.168.1.230:8105';
-export const DEFAULT_HUB_URL = 'http://192.168.1.230:8100';
+export const DEFAULT_FORGEJO_URL = '';
+export const DEFAULT_HUB_URL = '';
 
 function normalizeBaseUrl(raw) {
   const value = String(raw || '').trim().replace(/\/+$/, '');
@@ -68,6 +68,9 @@ export async function listForgejoRepos({ forgejoUrl, forgejoToken, query = '', l
 
 export async function createForgejoRepo({ forgejoUrl, forgejoToken, name, description = '', isPrivate = true } = {}) {
   const base = normalizeBaseUrl(forgejoUrl || DEFAULT_FORGEJO_URL);
+  if (!base) {
+    throw new Problem(400, 'Configure a Forgejo URL in Workspace Settings before creating repositories remotely.');
+  }
   if (!forgejoToken) {
     throw new Problem(400, 'Add a Forgejo API token in Workspace Settings before creating repositories remotely.');
   }

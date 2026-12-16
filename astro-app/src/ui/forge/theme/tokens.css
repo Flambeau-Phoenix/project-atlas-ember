@@ -104,7 +104,7 @@
   box-sizing: border-box;
 }
 
-:where([data-ember-forge], [data-ember-forge-portal]) :where(button, a, input, textarea, [tabindex]):focus-visible {
+:where([data-ember-forge], [data-ember-forge-portal]) :where(button, a, input, textarea, [tabindex]:not([tabindex='-1'])):focus-visible {
   outline: none;
   box-shadow: var(--forge-focus-ring);
 }

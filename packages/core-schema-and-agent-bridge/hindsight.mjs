@@ -1,7 +1,7 @@
 import { Problem } from './schema.mjs';
 
-export const DEFAULT_HINDSIGHT_API_URL = 'http://192.168.1.230:8888';
-export const DEFAULT_HINDSIGHT_UI_URL = 'http://100.80.44.124:9999';
+export const DEFAULT_HINDSIGHT_API_URL = '';
+export const DEFAULT_HINDSIGHT_UI_URL = '';
 
 function cleanUrl(raw, fallback) {
   const value = String(raw || fallback || '').trim().replace(/\/+$/, '');
@@ -18,6 +18,9 @@ function cleanUrl(raw, fallback) {
 export async function listHindsightBanks({ apiUrl, uiUrl, token } = {}) {
   const base = cleanUrl(apiUrl, DEFAULT_HINDSIGHT_API_URL);
   const controlUrl = cleanUrl(uiUrl, DEFAULT_HINDSIGHT_UI_URL);
+  if (!base) {
+    return { connected: false, apiUrl: '', controlUrl, needsToken: true, banks: [], error: 'Configure a Hindsight API URL and token in Settings to list banks live.' };
+  }
   if (!token) {
     return { connected: false, apiUrl: base, controlUrl, needsToken: true, banks: [], error: 'Add a Hindsight API key in Settings to list banks live, or open the Control Plane.' };
   }
@@ -44,6 +47,7 @@ export async function listHindsightBanks({ apiUrl, uiUrl, token } = {}) {
 
 export async function createHindsightBank({ apiUrl, token, bankId, name, mission = '' } = {}) {
   const base = cleanUrl(apiUrl, DEFAULT_HINDSIGHT_API_URL);
+  if (!base) throw new Problem(400, 'Configure a Hindsight API URL in Workspace Settings before creating a bank.');
   if (!token) throw new Problem(400, 'Add a Hindsight API key in Workspace Settings before creating a bank.');
   const id = String(bankId || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
   if (!id) throw new Problem(422, 'Enter a valid bank ID.');
@@ -59,8 +63,8 @@ export async function createHindsightBank({ apiUrl, token, bankId, name, mission
 }
 
 export async function retainHindsight({ apiUrl, token, bankId, documentId, content, tags = [], metadata = {} } = {}) {
-  if (!token || !bankId) return { retained: false, reason: 'Hindsight is not configured.' };
   const base = cleanUrl(apiUrl, DEFAULT_HINDSIGHT_API_URL);
+  if (!token || !bankId || !base) return { retained: false, reason: 'Hindsight is not configured.' };
   const id = String(documentId || '').trim();
   const text = String(content || '').trim();
   if (!id || !text) return { retained: false, reason: 'Nothing to retain.' };

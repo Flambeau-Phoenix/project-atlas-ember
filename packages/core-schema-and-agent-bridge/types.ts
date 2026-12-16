@@ -79,9 +79,58 @@ export type ContextGraphPreview = {
   root: string; scannedFiles: number; moduleCount: number; edgeCount: number;
   nodes: GraphNode[]; edges: GraphEdge[]; applied?: boolean; graph?: Graph;
 };
-export type LlmProvider = { id: string; name: string; baseUrl: string; hasApiKey: boolean; models: string[]; isDefault: boolean; headerNames: string[]; sendSessionHeader: boolean };
+export type LlmProvider = { id: string; name: string; baseUrl: string; hasApiKey: boolean; models: string[]; resolvedModels?: string[]; resolvedAt?: string; isDefault: boolean; headerNames: string[]; sendSessionHeader: boolean };
 export type LlmRoute = { id: string; label: string; providerId: string; model: string };
 export type ChatDock = "hidden" | "bubble" | "open";
+export type WidgetComponentKind =
+  | "header"
+  | "metric"
+  | "progress"
+  | "checklist"
+  | "kv-list"
+  | "badge-row"
+  | "callout"
+  | "markdown"
+  | "table"
+  | "timeline"
+  | "code"
+  | "sparkbar"
+  | "countdown"
+  | "button-bar"
+  | "divider"
+  | "spacer";
+export type WidgetTone = "carbon" | "amber" | "molten" | "emerald" | "sky" | "violet";
+export type WidgetBlock = {
+  id: string;
+  kind: WidgetComponentKind;
+  label?: string;
+  kicker?: string;
+  value?: string;
+  delta?: string;
+  trend?: "up" | "down" | "flat";
+  current?: number;
+  max?: number;
+  tone?: WidgetTone;
+  text?: string;
+  lang?: string;
+  targetDate?: string;
+  items?: Array<Record<string, unknown> | string>;
+  rows?: string[][];
+};
+export type WidgetBlueprint = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  tone: WidgetTone;
+  defaultWidth: number;
+  defaultHeight: number;
+  mode: "composed" | "imported";
+  builtIn?: boolean;
+  blocks: WidgetBlock[];
+  sourceCode?: string;
+  safeHtml?: string;
+};
 export type WorkspaceSettings = {
   endpoint?: string;
   forgejoUrl: string;

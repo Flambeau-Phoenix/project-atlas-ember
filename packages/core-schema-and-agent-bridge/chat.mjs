@@ -1,8 +1,9 @@
 import { Problem } from './schema.mjs';
 import { requestHeaders } from './llm.mjs';
 import { callMcpTool, loadEnabledTools } from './mcp-client.mjs';
+import { WIDGET_COMPONENT_KINDS, widgetBlocksToMarkdown } from './widgets.mjs';
 
-export const DEFAULT_LLM_BASE_URL = 'http://192.168.1.230:11434/v1';
+export const DEFAULT_LLM_BASE_URL = 'http://127.0.0.1:11434/v1';
 export const DEFAULT_LLM_MODEL = 'qwen2.5-coder:14b';
 
 const TOOLS = [
@@ -143,6 +144,9 @@ const TOOLS = [
   { type: 'function', function: { name: 'workspace.create_doc', description: 'Create a document in a parent folder.', parameters: { type: 'object', properties: { title: { type: 'string' }, content: { type: 'string' }, parentId: { type: 'string' }, projectId: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['title', 'content'] } } },
   { type: 'function', function: { name: 'workspace.update_doc', description: 'Update a document title or markdown body.', parameters: { type: 'object', properties: { docId: { type: 'string' }, title: { type: 'string' }, content: { type: 'string' } }, required: ['docId'] } } },
   { type: 'function', function: { name: 'workspace.move_or_archive', description: 'Move, rename, or archive documents after the user has confirmed the plan.', parameters: { type: 'object', properties: { operations: { type: 'array', items: { type: 'object', properties: { docId: { type: 'string' }, action: { type: 'string', enum: ['move', 'rename', 'archive'] }, targetParentId: { type: 'string' }, newTitle: { type: 'string' } }, required: ['docId', 'action'] } } }, required: ['operations'] } } },
+  { type: 'function', function: { name: 'list_widgets', description: 'List built-in and custom widget blueprints plus the 16 composable component block kinds.', parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: { name: 'create_widget_blueprint', description: 'Design and save a reusable custom widget blueprint into the workspace widget library.', parameters: { type: 'object', properties: { name: { type: 'string' }, id: { type: 'string' }, description: { type: 'string' }, category: { type: 'string' }, tone: { type: 'string', enum: ['carbon', 'amber', 'molten', 'emerald', 'sky', 'violet'] }, defaultWidth: { type: 'number' }, defaultHeight: { type: 'number' }, blocks: { type: 'array', items: { type: 'object' } } }, required: ['name', 'blocks'] } } },
+  { type: 'function', function: { name: 'place_widget_on_doc', description: 'Place a tailored custom widget (from a blueprintId or bespoke blocks) onto a project artifact canvas without wiping existing text.', parameters: { type: 'object', properties: { docId: { type: 'string' }, title: { type: 'string' }, blueprintId: { type: 'string' }, tone: { type: 'string', enum: ['carbon', 'amber', 'molten', 'emerald', 'sky', 'violet'] }, width: { type: 'number' }, height: { type: 'number' }, blocks: { type: 'array', items: { type: 'object' } } }, required: ['docId'] } } },
 ];
 
 const ALWAYS_TOOLS = new Set(['activate_skill', 'memory.search', 'memory.save', 'memory.delete', 'forget_memory']);
@@ -290,6 +294,77 @@ async function executeTool(ws, projectId, name, args) {
   if (name === 'update_charter') {
     const charter = await ws.updateCharter(projectId, { ...args, actor: 'Ember Agent' });
     return { result: charter.charter, summary: 'Updated the project charter', mutated: true };
+  }
+  if (name === 'list_widgets') {
+    const blueprints = await ws.listWidgets();
+    return {
+      result: {
+        componentKinds: WIDGET_COMPONENT_KINDS,
+        blueprints: blueprints.map(w => ({ id: w.id, name: w.name, category: w.category, tone: w.tone, description: w.description, builtIn: Boolean(w.builtIn) })),
+      },
+      summary: `Listed ${blueprints.length} widget blueprints`,
+      mutated: false,
+    };
+  }
+  if (name === 'create_widget_blueprint') {
+    const blocks = Array.isArray(args.blocks) ? args.blocks.map((b, i) => ({ id: String(b?.id || `b-${i + 1}`), ...b })) : [];
+    const saved = await ws.saveWidget({
+      ...(args.id ? { id: args.id } : {}),
+      name: args.name,
+      description: args.description || '',
+      category: args.category || 'Agent',
+      tone: args.tone || 'molten',
+      defaultWidth: Number(args.defaultWidth) || 360,
+      defaultHeight: Number(args.defaultHeight) || 276,
+      mode: 'composed',
+      blocks,
+    });
+    return { result: saved, summary: `Designed widget "${saved.name}"`, mutated: true };
+  }
+  if (name === 'place_widget_on_doc') {
+    const doc = await ws.read(projectId, args.docId);
+    let bp = null;
+    if (args.blueprintId) {
+      const list = await ws.listWidgets();
+      bp = list.find(w => w.id === args.blueprintId) || null;
+    }
+    const blocks = Array.isArray(args.blocks) && args.blocks.length
+      ? args.blocks.map((b, i) => ({ id: String(b?.id || `b-${i + 1}`), ...b }))
+      : (bp?.blocks || []);
+    if (!blocks.length) throw new Problem(422, 'Pass blocks or a valid blueprintId.');
+    const title = String(args.title || bp?.name || 'Custom Widget').slice(0, 80);
+    const tone = args.tone || bp?.tone || 'molten';
+    const w = Math.max(240, Math.min(840, Number(args.width) || bp?.defaultWidth || 360));
+    const h = Math.max(160, Math.min(680, Number(args.height) || bp?.defaultHeight || 276));
+    const existingCount = (doc.body.match(/<!--\s*ember:widget\s+/g) || []).length;
+    const x = 24 + (existingCount % 2) * 396;
+    const y = 24 + Math.floor(existingCount / 2) * 300;
+    const meta = {
+      id: `w-${Date.now().toString(36)}`,
+      type: 'custom',
+      ...(bp ? { blueprintId: bp.id } : {}),
+      title,
+      x,
+      y,
+      w,
+      h,
+      tone,
+      blocks,
+    };
+    const fallbackMd = widgetBlocksToMarkdown(title, blocks);
+    const widgetChunk = `<!-- ember:widget ${JSON.stringify(meta)} -->\n${fallbackMd}\n<!-- /ember:widget -->`;
+    const nextBody = `${doc.body.trimEnd()}${doc.body.trim() ? '\n\n' : ''}${widgetChunk}\n`;
+    const updated = await ws.saveArtifact(projectId, doc.meta.id, {
+      body: nextBody,
+      expectedRevision: doc.meta.revision,
+      expectedEtag: doc.etag,
+      actor: 'Ember Agent',
+    });
+    return {
+      result: { docId: updated.meta.id, revision: updated.meta.revision, widgetId: meta.id, title },
+      summary: `Placed widget "${title}" on ${updated.meta.title}`,
+      mutated: true,
+    };
   }
   if (name === 'scan_and_graph') {
     const applyMode = args.applyMode === 'merge' || args.applyMode === 'replace' ? args.applyMode : undefined;
