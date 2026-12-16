@@ -30,6 +30,10 @@ npx electron .\electron\main.cjs
 
 On first launch, Ember copies the examples to `$HOME\EmberWorkspace`. It opens **Atlas Platform** on the System Architecture design document. Use the project picker to switch to Tide Toolkit or create another project. Use **Workspace settings → Open** to pick a different local folder. An explicit empty folder starts empty; Ember does not migrate or overwrite your existing files.
 
+
+![Markdown Editing](MarkdownEdit.gif)
+
+
 ### Browser, development, and packaging
 
 ```powershell
